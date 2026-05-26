@@ -1,0 +1,164 @@
+# Personal Fitness Dashboard
+
+Private Next.js dashboard for WHOOP, Hevy, nutrition logs from a Custom GPT Action, weight trends, and read-only progressive-overload recommendations.
+
+## What is implemented
+
+- Single-user login with signed HTTP-only session cookie.
+- Postgres schema through Prisma, with `user_id` on core tables for later multi-user expansion.
+- Encrypted storage for WHOOP OAuth tokens and Hevy API key using AES-256-GCM.
+- WHOOP OAuth connect flow, daily body measurement sync, recent recovery/cycle sync, and signed webhook receiver.
+- Hevy Pro API key storage, full workout backfill, incremental workout event sync, and set-level workout storage.
+- Nutrition logging endpoint for a private Custom GPT Action: `POST /api/actions/nutrition/log`.
+- Manual nutrition correction page at `/nutrition`.
+- Apple Health / Shortcuts weight endpoint at `POST /api/actions/weight/log`.
+- Dashboard trend views for calories/protein, weight, WHOOP context, recent Hevy workouts, and next-session targets.
+- Double-progression recommendation engine, read-only toward Hevy.
+
+## Local setup
+
+1. Install dependencies:
+
+```bash
+npm install
+```
+
+2. Create `.env` from `.env.example` and fill secrets:
+
+```bash
+cp .env.example .env
+openssl rand -base64 32
+```
+
+Use the generated value for `APP_ENCRYPTION_KEY_BASE64`. Set long random values for `SESSION_SECRET`, `GPT_ACTION_SECRET`, and `INTERNAL_API_SECRET`.
+
+3. Start Postgres:
+
+```bash
+docker compose up -d
+```
+
+4. Create tables and seed the first user:
+
+```bash
+npm run prisma:push
+npm run seed
+```
+
+5. Run the app:
+
+```bash
+npm run dev
+```
+
+Open `http://localhost:3000` and sign in with `INITIAL_USER_EMAIL` / `INITIAL_USER_PASSWORD`.
+
+## Integrations
+
+### WHOOP
+
+Create a WHOOP developer app and set:
+
+- `WHOOP_CLIENT_ID`
+- `WHOOP_CLIENT_SECRET`
+- `WHOOP_REDIRECT_URI`
+
+For local development, the redirect URI should match `http://localhost:3000/api/whoop/callback`. For production, use your HTTPS domain. Then visit `/settings` and click `Connect WHOOP`.
+
+WHOOP webhooks should point to:
+
+```text
+POST https://your-domain.com/api/whoop/webhook
+```
+
+### Hevy
+
+Get your Hevy Pro API key, then paste it into `/settings`. Use `Backfill Hevy` once, then `Sync Hevy` for incremental updates.
+
+### Custom GPT Action
+
+In `/settings`, copy the generated OpenAPI schema into a private Custom GPT Action. Configure the header `x-action-secret` to equal your `GPT_ACTION_SECRET`.
+
+ChatGPT cannot call `localhost`. Before pasting the schema into the GPT builder, expose the app at a public HTTPS URL and set:
+
+```text
+APP_BASE_URL="https://your-public-domain.example"
+```
+
+For local testing, a tunnel such as ngrok or Cloudflare Tunnel can provide this URL. Restart the app after changing `APP_BASE_URL`.
+
+In the GPT Action builder, configure:
+
+```text
+Authentication: API Key
+Auth type: Custom
+Header name: x-action-secret
+Header value: GPT_ACTION_SECRET from .env
+Privacy policy: https://your-public-domain.example/privacy
+```
+
+Have the GPT call the action whenever you log food. The action should send estimates for:
+
+- `mealText`
+- `loggedAt`
+- `calories`
+- `proteinG`
+- optional `carbsG`, `fatG`, `confidence`, `notes`
+
+### Apple Health weight sync
+
+Apple Health data is not available through a normal web API. For automatic bodyweight sync without an iOS app, create an iOS Shortcut:
+
+1. Use `Find Health Samples` for `Weight`.
+2. Filter by date for a daily sync, or export all samples for a backfill.
+3. Use `Get Contents of URL` with:
+
+```text
+POST https://your-domain.com/api/actions/weight/log
+Header: x-health-sync-secret: APPLE_HEALTH_SYNC_SECRET
+Body JSON:
+{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}
+```
+
+For a batch backfill, send:
+
+```json
+{
+  "entries": [
+    { "measuredAt": "2026-05-20T12:00:00Z", "weight": 178.4, "unit": "lb" },
+    { "measuredAt": "2026-05-21T12:00:00Z", "weight": 178.8, "unit": "lb" }
+  ]
+}
+```
+
+## Scheduled jobs
+
+For cloud hosting, run these on a scheduler with header `x-internal-secret: INTERNAL_API_SECRET`:
+
+```text
+POST /api/sync/whoop/daily
+POST /api/sync/hevy/events
+POST /api/recommendations/generate
+```
+
+Good defaults:
+
+- WHOOP daily: once per day after waking.
+- Hevy events: every 2-4 hours.
+- Recommendations: after every Hevy sync.
+
+## Verification
+
+The current scaffold has been checked with:
+
+```bash
+npm run prisma:generate
+npm run build
+```
+
+## Notes
+
+- This app stores sensitive health and fitness data. Deploy behind HTTPS only.
+- Do not commit `.env`.
+- The current WHOOP webhook route records webhook metadata; the scheduled WHOOP daily sync does the actual metrics fetch.
+- The recommendation engine is intentionally conservative and read-only. It does not modify Hevy routines.

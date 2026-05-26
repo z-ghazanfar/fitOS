@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum IntegrationProvider {
+  WHOOP
+  HEVY
+  GPT_ACTION
+}
+
+model User {
+  id                String   @id @default(cuid())
+  email             String   @unique
+  passwordHash      String
+  bodyWeightLb      Float?
+  calorieGoal       Int      @default(3000)
+  proteinGoalPerLb  Float    @default(0.8)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  integrationTokens       IntegrationToken[]
+  nutritionLogs           NutritionLog[]
+  dailyNutrition          DailyNutrition[]
+  bodyWeightLogs          BodyWeightLog[]
+  whoopDailyMetrics       WhoopDailyMetric[]
+  hevyWorkouts            HevyWorkout[]
+  hevyExerciseSets        HevyExerciseSet[]
+  exerciseRecommendations ExerciseRecommendation[]
+  syncStates              SyncState[]
+}
+
+model IntegrationToken {
+  id                    String              @id @default(cuid())
+  userId                String
+  provider              IntegrationProvider
+  accessTokenEncrypted  String?
+  refreshTokenEncrypted String?
+  apiKeyEncrypted       String?
+  scope                 String?
+  expiresAt             DateTime?
+  metadata              Json?
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+  @@index([provider])
+}
+
+model NutritionLog {
+  id         String   @id @default(cuid())
+  userId     String
+  loggedAt   DateTime
+  mealText   String
+  calories   Int
+  proteinG   Float
+  carbsG     Float?
+  fatG       Float?
+  confidence Float?
+  notes      String?
+  source     String   @default("gpt_action")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedAt])
+}
+
+model DailyNutrition {
+  id        String   @id @default(cuid())
+  userId    String
+  date      DateTime
+  calories  Int      @default(0)
+  proteinG  Float    @default(0)
+  carbsG    Float    @default(0)
+  fatG      Float    @default(0)
+  logCount  Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+model BodyWeightLog {
+  id        String   @id @default(cuid())
+  userId    String
+  measuredAt DateTime
+  weightKg  Float
+  source    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, measuredAt, source])
+  @@index([userId, measuredAt])
+}
+
+model WhoopDailyMetric {
+  id                String   @id @default(cuid())
+  userId            String
+  date              DateTime
+  recoveryScore     Float?
+  hrvMs             Float?
+  restingHeartRate  Int?
+  strain            Float?
+  sleepPerformance  Float?
+  sleepSeconds      Int?
+  weightKg          Float?
+  rawRecovery       Json?
+  rawCycle          Json?
+  rawSleep          Json?
+  rawBodyMeasurement Json?
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
+}
+
+model HevyWorkout {
+  id         String   @id @default(cuid())
+  userId     String
+  externalId String
+  title      String
+  routineId  String?
+  startTime  DateTime
+  endTime    DateTime?
+  updatedAtExternal DateTime?
+  raw        Json
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sets HevyExerciseSet[]
+
+  @@unique([userId, externalId])
+  @@index([userId, startTime])
+}
+
+model HevyExerciseSet {
+  id                 String   @id @default(cuid())
+  userId             String
+  workoutId          String
+  externalWorkoutId  String
+  workoutTitle       String
+  routineId          String?
+  performedAt        DateTime
+  exerciseIndex      Int
+  setIndex           Int
+  exerciseTemplateId String?
+  exerciseTitle      String
+  setType            String
+  weightKg           Float?
+  reps               Int?
+  rpe                Float?
+  volumeKg           Float?
+  estimatedOneRmKg   Float?
+  createdAt          DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workout HevyWorkout @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+
+  @@unique([workoutId, exerciseIndex, setIndex])
+  @@index([userId, exerciseTemplateId, performedAt])
+}
+
+model ExerciseRecommendation {
+  id                 String   @id @default(cuid())
+  userId             String
+  splitDay           String
+  recommendationDate DateTime
+  exerciseTemplateId String?
+  exerciseTitle      String
+  targetWeightKg     Float?
+  targetSets         Int
+  targetRepsMin      Int
+  targetRepsMax      Int
+  rationale          String
+  status             String   @default("active")
+  createdAt          DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, recommendationDate])
+  @@index([userId, exerciseTemplateId])
+}
+
+model SyncState {
+  id           String              @id @default(cuid())
+  userId       String
+  provider     IntegrationProvider
+  cursor       String?
+  lastSyncedAt DateTime?
+  metadata     Json?
+  updatedAt    DateTime            @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, provider])
+}

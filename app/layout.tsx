@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Fitness Dashboard",
-  description: "Private hypertrophy dashboard for WHOOP, Hevy, nutrition, and weight trends.",
+  title: "FitOS",
+  description: "Private operating system for training, nutrition, recovery, and bodyweight trends.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

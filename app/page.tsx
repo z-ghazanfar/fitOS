@@ -1,13 +1,12 @@
-import Link from "next/link";
 import { IntegrationProvider } from "@prisma/client";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { MiniChart } from "@/app/components/mini-chart";
 import { WhoopChart } from "@/app/components/whoop-chart";
+import { AppFrame } from "@/app/components/app-frame";
 import {
   generateRecommendationsAction,
-  logout,
   runHevyBackfillAction,
   runHevyIncrementalAction,
   runWhoopSyncAction,
@@ -173,27 +172,7 @@ export default async function DashboardPage({
     .slice(0, 5);
 
   return (
-    <main className="app-shell">
-      <aside className="sidebar">
-        <div className="app-mark">FD</div>
-        <nav className="side-nav">
-          <a className="active" href="#overview">Overview</a>
-          <a href="#training">Training</a>
-          <a href="#nutrition">Nutrition</a>
-          <a href="#recovery">Recovery</a>
-        </nav>
-        <div className="side-footer">
-          <Link href="/settings">Settings</Link>
-          <Link href="/nutrition">Food log</Link>
-          <form action={logout}>
-            <button className="nav-button" type="submit">
-              Sign out
-            </button>
-          </form>
-        </div>
-      </aside>
-
-      <section className="main-surface">
+    <AppFrame active="overview">
         <header className="hero-band" id="overview">
           <div>
             <p className="eyebrow">Today</p>
@@ -447,7 +426,6 @@ export default async function DashboardPage({
             </div>
           </div>
         </section>
-      </section>
-    </main>
+    </AppFrame>
   );
 }

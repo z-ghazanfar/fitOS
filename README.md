@@ -1,6 +1,6 @@
-# Personal Fitness Dashboard
+# FitOS
 
-Private Next.js dashboard for WHOOP, Hevy, nutrition logs from a Custom GPT Action, weight trends, and read-only progressive-overload recommendations.
+Private Next.js operating system for WHOOP, Hevy, nutrition logs from a Custom GPT Action, weight trends, and read-only progressive-overload recommendations.
 
 ## What is implemented
 
@@ -10,7 +10,9 @@ Private Next.js dashboard for WHOOP, Hevy, nutrition logs from a Custom GPT Acti
 - WHOOP OAuth connect flow, daily body measurement sync, recent recovery/cycle sync, and signed webhook receiver.
 - Hevy Pro API key storage, full workout backfill, incremental workout event sync, and set-level workout storage.
 - Nutrition logging endpoint for a private Custom GPT Action: `POST /api/actions/nutrition/log`.
-- Manual nutrition correction page at `/nutrition`.
+- Read-only nutrition detail page at `/nutrition`; corrections happen through the Custom GPT Action.
+- Custom GPT nutrition actions for create, list, update, and delete.
+- Nutrition CSV import for historical calories and macros.
 - Apple Health / Shortcuts weight endpoint at `POST /api/actions/weight/log`.
 - Dashboard trend views for calories/protein, weight, WHOOP context, recent Hevy workouts, and next-session targets.
 - Double-progression recommendation engine, read-only toward Hevy.
@@ -52,6 +54,14 @@ npm run dev
 ```
 
 Open `http://localhost:3000` and sign in with `INITIAL_USER_EMAIL` / `INITIAL_USER_PASSWORD`.
+
+The app routes are:
+
+- `/` for the overview dashboard.
+- `/training` for Hevy workouts, recommendations, and progression.
+- `/nutrition` for meals, macro trends, and nutrition CSV import.
+- `/recovery` for WHOOP recovery/strain and weight history import.
+- `/settings` for integrations and the Custom GPT Action schema.
 
 ## Integrations
 
@@ -97,7 +107,8 @@ Header value: GPT_ACTION_SECRET from .env
 Privacy policy: https://your-public-domain.example/privacy
 ```
 
-Have the GPT call the action whenever you log food. The action should send estimates for:
+Have the GPT call the action whenever you log food. The action can create, list, update, and delete nutrition logs.
+For creates, send estimates for:
 
 - `mealText`
 - `loggedAt`
@@ -141,7 +152,15 @@ POST /api/sync/hevy/events
 POST /api/recommendations/generate
 ```
 
-Good defaults:
+The combined route is:
+
+```text
+GET or POST /api/sync/all?force=1&days=30
+```
+
+This repo includes `vercel.json` with a daily Vercel Cron. Vercel Hobby currently only allows cron jobs once per day, so the app also calls `/api/sync/all` when the dashboard opens and skips work if sources were synced recently.
+
+Good defaults outside Vercel Hobby:
 
 - WHOOP daily: once per day after waking.
 - Hevy events: every 2-4 hours.

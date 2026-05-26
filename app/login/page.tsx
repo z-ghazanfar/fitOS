@@ -33,8 +33,8 @@ export default async function LoginPage({
   return (
     <main className="login-wrap">
       <form action={login} className="login-card">
-        <h1>Fitness Dashboard</h1>
-        <p>Sign in to your private health and training workspace.</p>
+        <h1>FitOS</h1>
+        <p>Sign in to your private training, nutrition, and recovery workspace.</p>
         <div className="form-stack">
           <label>
             Email

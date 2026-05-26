@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { importWeightCsvAction, saveHevyKeyAction } from "@/app/actions";
+import { AppFrame } from "@/app/components/app-frame";
 
 function actionSchema(baseUrl: string) {
   const actionBaseUrl = baseUrl.startsWith("https://")
@@ -10,7 +11,7 @@ function actionSchema(baseUrl: string) {
   return JSON.stringify(
     {
       openapi: "3.1.0",
-      info: { title: "Fitness Dashboard Nutrition Logger", version: "1.0.0" },
+      info: { title: "FitOS Nutrition Logger", version: "1.1.0" },
       servers: [{ url: actionBaseUrl }],
       paths: {
         "/api/actions/nutrition/log": {
@@ -46,12 +47,115 @@ function actionSchema(baseUrl: string) {
             },
           },
         },
+        "/api/actions/nutrition/logs": {
+          get: {
+            operationId: "listNutritionLogs",
+            summary: "List recent nutrition logs so an entry can be updated or deleted.",
+            description:
+              "Use this before updateNutritionLog or deleteNutritionLog when the user refers to a previous meal without providing a log id. Optional date can be today, yesterday, YYYY-MM-DD, or ISO 8601.",
+            security: [{ ActionSecret: [] }],
+            "x-openai-isConsequential": false,
+            parameters: [
+              {
+                name: "date",
+                in: "query",
+                required: false,
+                schema: { type: "string" },
+                description: "Optional date filter.",
+              },
+              {
+                name: "limit",
+                in: "query",
+                required: false,
+                schema: { type: "integer", minimum: 1, maximum: 50 },
+                description: "Maximum logs to return.",
+              },
+            ],
+            responses: {
+              "200": {
+                description: "Nutrition logs returned.",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/NutritionLogListResponse" },
+                  },
+                },
+              },
+              "401": { description: "Invalid action secret." },
+            },
+          },
+        },
+        "/api/actions/nutrition/log/{id}": {
+          patch: {
+            operationId: "updateNutritionLog",
+            summary: "Update an existing nutrition log.",
+            description:
+              "Update only the fields the user wants changed. If the user does not know the id, first call listNutritionLogs.",
+            security: [{ ActionSecret: [] }],
+            "x-openai-isConsequential": true,
+            parameters: [
+              {
+                name: "id",
+                in: "path",
+                required: true,
+                schema: { type: "string" },
+              },
+            ],
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/NutritionLogUpdateRequest" },
+                },
+              },
+            },
+            responses: {
+              "200": {
+                description: "Nutrition log updated.",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/NutritionLogResponse" },
+                  },
+                },
+              },
+              "401": { description: "Invalid action secret." },
+              "404": { description: "Log not found." },
+            },
+          },
+          delete: {
+            operationId: "deleteNutritionLog",
+            summary: "Delete an existing nutrition log.",
+            description:
+              "Delete one incorrect meal entry. If the user does not know the id, first call listNutritionLogs.",
+            security: [{ ActionSecret: [] }],
+            "x-openai-isConsequential": true,
+            parameters: [
+              {
+                name: "id",
+                in: "path",
+                required: true,
+                schema: { type: "string" },
+              },
+            ],
+            responses: {
+              "200": {
+                description: "Nutrition log deleted.",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/NutritionDeleteResponse" },
+                  },
+                },
+              },
+              "401": { description: "Invalid action secret." },
+              "404": { description: "Log not found." },
+            },
+          },
+        },
       },
       components: {
         schemas: {
           NutritionLogRequest: {
             type: "object",
-                    required: ["mealText", "calories", "proteinG"],
+            required: ["mealText", "calories", "proteinG"],
             properties: {
               mealText: {
                 type: "string",
@@ -95,6 +199,40 @@ function actionSchema(baseUrl: string) {
             },
             additionalProperties: false,
           },
+          NutritionLogUpdateRequest: {
+            type: "object",
+            properties: {
+              mealText: { type: "string" },
+              loggedAt: { type: "string" },
+              calories: { type: "integer", minimum: 0 },
+              proteinG: { type: "number", minimum: 0 },
+              carbsG: { type: "number", minimum: 0 },
+              fatG: { type: "number", minimum: 0 },
+              confidence: { type: "number", minimum: 0, maximum: 1 },
+              notes: { type: "string" },
+            },
+            additionalProperties: false,
+          },
+          NutritionLogListResponse: {
+            type: "object",
+            properties: {
+              ok: { type: "boolean" },
+              logs: {
+                type: "array",
+                items: { type: "object", additionalProperties: true },
+              },
+            },
+            additionalProperties: true,
+          },
+          NutritionDeleteResponse: {
+            type: "object",
+            properties: {
+              ok: { type: "boolean" },
+              deletedId: { type: "string" },
+              daily: { type: "object", additionalProperties: true },
+            },
+            additionalProperties: true,
+          },
           NutritionLogResponse: {
             type: "object",
             properties: {
@@ -124,14 +262,15 @@ export default async function SettingsPage() {
   const isPublicHttps = baseUrl.startsWith("https://");
 
   return (
-    <main className="shell">
-      <header className="topbar">
-        <div className="brand">
+    <AppFrame active="settings">
+      <header className="page-hero">
+        <div>
+          <p className="eyebrow">FitOS</p>
           <h1>Settings</h1>
-          <p>Connect sources and copy the Custom GPT Action schema.</p>
+          <p className="hero-copy">Connect sources, copy the Custom GPT Action schema, and backfill historical data.</p>
         </div>
         <Link className="button secondary" href="/">
-          Dashboard
+          Overview
         </Link>
       </header>
 
@@ -234,6 +373,6 @@ export default async function SettingsPage() {
           </div>
         </div>
       </section>
-    </main>
+    </AppFrame>
   );
 }

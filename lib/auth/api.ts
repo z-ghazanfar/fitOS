@@ -29,9 +29,11 @@ export async function requireInternalRequestUser(request: NextRequest) {
     return { user: sessionUser, response: null };
   }
 
-  const configured = process.env.INTERNAL_API_SECRET;
-  const provided = request.headers.get("x-internal-secret") ?? "";
-  if (!configured || !provided || !timingSafeEqualText(provided, configured)) {
+  const configured = [process.env.INTERNAL_API_SECRET, process.env.CRON_SECRET].filter(Boolean) as string[];
+  const authorization = request.headers.get("authorization") ?? "";
+  const bearer = authorization.toLowerCase().startsWith("bearer ") ? authorization.slice(7) : "";
+  const provided = request.headers.get("x-internal-secret") ?? bearer;
+  if (!provided || !configured.some((secret) => timingSafeEqualText(provided, secret))) {
     return { user: null, response: NextResponse.json({ error: "Unauthorized." }, { status: 401 }) };
   }
 

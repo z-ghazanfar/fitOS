@@ -5,6 +5,7 @@ import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { MiniChart } from "@/app/components/mini-chart";
 import { WhoopChart } from "@/app/components/whoop-chart";
 import { AppFrame } from "@/app/components/app-frame";
+import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
 import {
   generateRecommendationsAction,
   runHevyBackfillAction,
@@ -39,6 +40,16 @@ function splitFromTitle(title?: string | null) {
   const normalized = title?.toLowerCase() ?? "";
   const index = split.findIndex((day) => normalized.includes(day.toLowerCase()));
   return index === -1 ? "Push 1" : split[(index + 1) % split.length];
+}
+
+function average(values: number[]) {
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+}
+
+function formatRate(rate?: number | null) {
+  if (rate == null) return "--";
+  const sign = rate > 0 ? "+" : "";
+  return `${sign}${rate.toFixed(2)} lb/week`;
 }
 
 export default async function DashboardPage({
@@ -84,8 +95,9 @@ export default async function DashboardPage({
   ]);
 
   const connected = new Set(integrations.map((integration) => integration.provider));
+  const dailyWeights = dailyWeightPoints(weights);
   const latestWhoopWeight = [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
-  const latestWeightKg = weights.at(-1)?.weightKg ?? latestWhoopWeight;
+  const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? latestWhoopWeight;
   const proteinGoal = latestWeightKg
     ? Math.round(kgToLb(latestWeightKg) * user.proteinGoalPerLb)
     : user.bodyWeightLb
@@ -116,10 +128,16 @@ export default async function DashboardPage({
       secondary: record?.proteinG ?? null,
     };
   });
-  const weightPoints = weights.map((weight) => ({
-    label: yyyyMmDd(weight.measuredAt),
-    value: kgToLb(weight.weightKg),
+  const weightPoints = dailyWeights.map((weight) => ({
+    label: weight.date,
+    value: weight.weightLb,
+    detail: `${weight.weightLb.toFixed(1)} lb on ${weight.date}${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
   }));
+  const recentNutrition = nutrition.filter((day) => day.calories > 0).slice(-14);
+  const avgCalories = average(recentNutrition.map((day) => day.calories));
+  const weightRate = weeklyWeightRateLb(dailyWeights);
+  const estimatedDailySurplus = weightRate == null ? null : Math.round((weightRate * 3500) / 7);
+  const impliedMaintenance = avgCalories == null || estimatedDailySurplus == null ? null : Math.round(avgCalories - estimatedDailySurplus);
   const recoveryPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
     value: day.recoveryScore ?? null,
@@ -364,13 +382,46 @@ export default async function DashboardPage({
               <span className="metric-chip">{formatLb(latestWeightKg)}</span>
             </div>
             {weightPoints.length > 1 ? (
-              <MiniChart points={weightPoints} color="#7aa7ff" valueLabel="Bodyweight" yLabel="lb" />
+              <MiniChart points={weightPoints} color="#7aa7ff" valueLabel="Bodyweight" yLabel="lb" zeroBaseline={false} />
             ) : (
               <div className="empty-state compact">
                 <strong>Historical weight needs import</strong>
                 <span>WHOOP only exposes the current body measurement. Import Apple Health or Renpho history in Settings.</span>
               </div>
             )}
+          </div>
+
+          <div className="feature-panel">
+            <div className="panel-head">
+              <div>
+                <p className="eyebrow">Energy balance</p>
+                <h2>Weight vs calories</h2>
+              </div>
+              <span className={`pill ${weightRate == null ? "warn" : Math.abs(weightRate) < 0.25 ? "good" : weightRate > 0 ? "warn" : "bad"}`}>
+                {formatRate(weightRate)}
+              </span>
+            </div>
+            <div className="insight-grid">
+              <div>
+                <span>Avg calories</span>
+                <strong>{avgCalories ? Math.round(avgCalories).toLocaleString() : "--"}</strong>
+                <small>logged days, last 14</small>
+              </div>
+              <div>
+                <span>Implied maintenance</span>
+                <strong>{impliedMaintenance ? impliedMaintenance.toLocaleString() : "--"}</strong>
+                <small>based on weight rate</small>
+              </div>
+            </div>
+            <p className="muted insight-copy">
+              {weightRate == null || avgCalories == null
+                ? "Track more calorie days and weigh-ins to estimate whether you are cutting, maintaining, or gaining."
+                : weightRate > 0.25
+                  ? `You are gaining while averaging about ${Math.round(avgCalories).toLocaleString()} kcal/day.`
+                  : weightRate < -0.25
+                    ? `You are losing while averaging about ${Math.round(avgCalories).toLocaleString()} kcal/day.`
+                    : `Your weight is roughly stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`}
+            </p>
           </div>
 
           <div className="feature-panel">

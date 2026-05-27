@@ -79,8 +79,10 @@ export async function generateRecommendationsAction() {
 export async function importWeightCsvAction(formData: FormData) {
   const user = await requireUser();
   const raw = String(formData.get("csv") ?? "");
+  const file = formData.get("csvFile");
+  const fileText = file instanceof File && file.size > 0 ? await file.text() : "";
   const unit = String(formData.get("unit") ?? "lb");
-  const entries = parseWeightCsv(raw, unit === "kg" ? "kg" : "lb");
+  const entries = parseWeightCsv(fileText || raw, unit === "kg" ? "kg" : "lb");
 
   let imported = 0;
   for (const entry of entries) {

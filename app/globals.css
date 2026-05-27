@@ -639,6 +639,38 @@ label {
   font-size: 22px;
 }
 
+.insight-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.insight-grid div {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  background: rgba(255, 255, 255, 0.052);
+}
+
+.insight-grid span,
+.insight-grid small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 760;
+}
+
+.insight-grid strong {
+  display: block;
+  margin: 6px 0;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.insight-copy {
+  margin: 14px 0 0;
+}
+
 .target-card strong,
 .exercise-row strong,
 .session-row strong,
@@ -677,6 +709,10 @@ label {
   height: 260px;
   color: #ffffff;
   overflow: visible;
+}
+
+.chart circle {
+  cursor: crosshair;
 }
 
 .whoop-chart {
@@ -909,7 +945,8 @@ code {
   .session-row,
   .meal-row,
   .history-row,
-  .trend-row {
+  .trend-row,
+  .insight-grid {
     grid-template-columns: 1fr;
   }
 

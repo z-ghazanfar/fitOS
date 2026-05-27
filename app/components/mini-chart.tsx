@@ -2,6 +2,8 @@ type Point = {
   label: string;
   value: number | null;
   secondary?: number | null;
+  detail?: string;
+  secondaryDetail?: string;
 };
 
 export function MiniChart({
@@ -14,6 +16,7 @@ export function MiniChart({
   secondaryLabel,
   yLabel,
   secondaryYLabel,
+  zeroBaseline = true,
 }: {
   points: Point[];
   goal?: number;
@@ -24,14 +27,15 @@ export function MiniChart({
   secondaryLabel?: string;
   yLabel?: string;
   secondaryYLabel?: string;
+  zeroBaseline?: boolean;
 }) {
   const values = points.flatMap((point) => [point.value, point.secondary]).filter((v): v is number => v != null);
   if (goal != null) values.push(goal);
   if (secondaryGoal != null) values.push(secondaryGoal);
-  const rawMin = Math.min(...values, 0);
+  const rawMin = zeroBaseline ? Math.min(...values, 0) : Math.min(...values);
   const rawMax = Math.max(...values, 1);
-  const spread = rawMax - rawMin || 1;
-  const min = Math.max(0, rawMin - spread * 0.08);
+  const spread = rawMax - rawMin || Math.max(Math.abs(rawMax) * 0.02, 1);
+  const min = zeroBaseline ? Math.max(0, rawMin - spread * 0.08) : rawMin - Math.max(spread * 0.18, 1.2);
   const max = rawMax + spread * 0.08;
   const width = 720;
   const height = 240;
@@ -63,7 +67,7 @@ export function MiniChart({
             opacity="0.12"
           />
           <text x="6" y={pad + line * ((height - pad * 2) / 3) + 4} fill="currentColor" opacity="0.55" fontSize="11">
-            {Math.round(max - ((max - min) / 3) * line)}
+            {(max - ((max - min) / 3) * line).toFixed(zeroBaseline ? 0 : 1)}
           </text>
         </g>
       ))}
@@ -106,7 +110,20 @@ export function MiniChart({
       <path d={path((point) => point.secondary)} fill="none" stroke={secondaryColor} strokeWidth="3" />
       {points.map((point, index) =>
         point.value == null ? null : (
-          <circle key={`${point.label}-${index}`} cx={x(index)} cy={y(point.value)} r="4" fill={color} />
+          <circle key={`${point.label}-${index}`} cx={x(index)} cy={y(point.value)} r="4" fill={color}>
+            <title>
+              {point.label}: {point.detail ?? `${point.value.toFixed(1)}${yLabel ? ` ${yLabel}` : ""}`}
+            </title>
+          </circle>
+        ),
+      )}
+      {points.map((point, index) =>
+        point.secondary == null ? null : (
+          <circle key={`${point.label}-${index}-secondary`} cx={x(index)} cy={y(point.secondary)} r="3.5" fill={secondaryColor}>
+            <title>
+              {point.label}: {point.secondaryDetail ?? `${point.secondary.toFixed(1)}${secondaryYLabel ? ` ${secondaryYLabel}` : ""}`}
+            </title>
+          </circle>
         ),
       )}
       {points.length ? (

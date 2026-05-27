@@ -335,7 +335,7 @@ export default async function SettingsPage() {
           </div>
         </div>
 
-        <form className="panel form-stack" action={importWeightCsvAction}>
+        <form className="panel form-stack" action={importWeightCsvAction} encType="multipart/form-data">
           <div className="section-title">
             <h2>Weight history</h2>
           </div>
@@ -351,11 +351,14 @@ export default async function SettingsPage() {
             </select>
           </label>
           <label>
+            CSV file
+            <input name="csvFile" type="file" accept=".csv,text/csv" />
+          </label>
+          <label>
             CSV rows
             <textarea
               name="csv"
               placeholder={"Date, Time, Weight(lb),BMI\n5/26/26,12:17:53 PM,193.4,24.2\n\ndate,weight\n2026-05-20,178.4"}
-              required
             />
           </label>
           <button type="submit">Import weight history</button>

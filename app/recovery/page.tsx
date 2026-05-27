@@ -5,6 +5,7 @@ import { importWeightCsvAction, runWhoopSyncAction } from "@/app/actions";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { dailyWeightPoints } from "@/lib/weight";
 
 function formatLb(kg?: number | null) {
   return kg ? `${kgToLb(kg).toFixed(1)} lb` : "--";
@@ -34,16 +35,18 @@ export default async function RecoveryPage({
     }),
   ]);
 
+  const dailyWeights = dailyWeightPoints(weights);
   const latestWhoop = [...whoop].reverse().find((day) => day.recoveryScore || day.strain || day.sleepPerformance);
-  const latestWeightKg = weights.at(-1)?.weightKg ?? [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
+  const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
   const whoopChartPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
     recovery: day.recoveryScore ?? null,
     strain: day.strain ?? null,
   }));
-  const weightPoints = weights.map((weight) => ({
-    label: yyyyMmDd(weight.measuredAt),
-    value: kgToLb(weight.weightKg),
+  const weightPoints = dailyWeights.map((weight) => ({
+    label: weight.date,
+    value: weight.weightLb,
+    detail: `${weight.weightLb.toFixed(1)} lb on ${weight.date}${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
   }));
 
   return (
@@ -83,7 +86,7 @@ export default async function RecoveryPage({
         <div className="stat-tile">
           <span>Weight</span>
           <strong>{formatLb(latestWeightKg)}</strong>
-          <small>{weights.length} weigh-ins stored</small>
+          <small>{dailyWeights.length} days, {weights.length} samples stored</small>
         </div>
       </section>
 
@@ -110,7 +113,7 @@ export default async function RecoveryPage({
             <span className="metric-chip">{formatLb(latestWeightKg)}</span>
           </div>
           {weightPoints.length > 1 ? (
-            <MiniChart points={weightPoints} color="#7aa7ff" valueLabel="Bodyweight" yLabel="lb" />
+            <MiniChart points={weightPoints} color="#7aa7ff" valueLabel="Bodyweight" yLabel="lb" zeroBaseline={false} />
           ) : (
             <div className="empty-state compact">
               <strong>Historical weight needs import</strong>
@@ -119,7 +122,7 @@ export default async function RecoveryPage({
           )}
         </div>
 
-        <form className="feature-panel form-stack" action={importWeightCsvAction}>
+        <form className="feature-panel form-stack" action={importWeightCsvAction} encType="multipart/form-data">
           <div className="panel-head">
             <div>
               <p className="eyebrow">Backfill</p>
@@ -137,10 +140,13 @@ export default async function RecoveryPage({
               <option value="kg">Kilograms</option>
             </select>
           </label>
+          <label>
+            CSV file
+            <input name="csvFile" type="file" accept=".csv,text/csv" />
+          </label>
           <textarea
             name="csv"
             placeholder={"Date, Time, Weight(lb),BMI\n5/26/26,12:17:53 PM,193.4,24.2\n\ndate,weight\n2026-05-20,196.4"}
-            required
           />
           <button type="submit">Import weight history</button>
         </form>

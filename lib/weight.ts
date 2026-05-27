@@ -1,0 +1,64 @@
+import { kgToLb, yyyyMmDd } from "@/lib/dates";
+
+type BodyWeightLike = {
+  measuredAt: Date;
+  weightKg: number;
+  source: string;
+};
+
+export type DailyWeightPoint = {
+  date: string;
+  measuredAt: Date;
+  weightKg: number;
+  weightLb: number;
+  source: string;
+  samples: number;
+};
+
+function sourcePriority(source: string) {
+  if (source === "renpho_csv_import") return 3;
+  if (source === "apple_health_shortcut") return 2;
+  if (source === "manual_weight_import") return 1;
+  return 0;
+}
+
+export function dailyWeightPoints(weights: BodyWeightLike[]) {
+  const byDate = new Map<string, DailyWeightPoint>();
+
+  for (const weight of weights) {
+    const date = yyyyMmDd(weight.measuredAt);
+    const current = byDate.get(date);
+    const next = {
+      date,
+      measuredAt: weight.measuredAt,
+      weightKg: weight.weightKg,
+      weightLb: kgToLb(weight.weightKg),
+      source: weight.source,
+      samples: (current?.samples ?? 0) + 1,
+    };
+
+    if (
+      !current ||
+      weight.measuredAt > current.measuredAt ||
+      (weight.measuredAt.getTime() === current.measuredAt.getTime() && sourcePriority(weight.source) > sourcePriority(current.source))
+    ) {
+      byDate.set(date, next);
+    } else {
+      current.samples += 1;
+    }
+  }
+
+  return [...byDate.values()].sort((a, b) => a.measuredAt.getTime() - b.measuredAt.getTime());
+}
+
+export function weeklyWeightRateLb(points: DailyWeightPoint[], days = 28) {
+  const recent = points.slice(-days);
+  if (recent.length < 2) return null;
+
+  const first = recent[0];
+  const last = recent.at(-1)!;
+  const weeks = (last.measuredAt.getTime() - first.measuredAt.getTime()) / (7 * 24 * 60 * 60 * 1000);
+  if (weeks <= 0) return null;
+
+  return (last.weightLb - first.weightLb) / weeks;
+}

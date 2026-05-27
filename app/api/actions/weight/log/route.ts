@@ -57,10 +57,38 @@ function normalizeWeightEntry(value: unknown): WeightEntry | null {
   return { measuredAt: measuredAt as string | number | Date, weight: parsedWeight, unit, source };
 }
 
+function parseStringEntries(value: string): unknown[] {
+  const trimmed = value.trim();
+  if (!trimmed) return [];
+
+  try {
+    const parsed = JSON.parse(trimmed) as unknown;
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch {
+    return trimmed
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .flatMap((line) => {
+        try {
+          return [JSON.parse(line) as unknown];
+        } catch {
+          return [];
+        }
+      });
+  }
+}
+
+function entryCandidates(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  if (typeof value === "string") return parseStringEntries(value);
+  return [value];
+}
+
 function normalizeEntries(payload: unknown) {
   const root = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as Record<string, unknown>) : null;
   const rawEntries = root && "entries" in root ? root.entries : payload;
-  const candidates = Array.isArray(rawEntries) ? rawEntries : [rawEntries];
+  const candidates = entryCandidates(rawEntries);
   return candidates.map(normalizeWeightEntry).filter((entry): entry is WeightEntry => Boolean(entry));
 }
 

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart } from "@/app/components/interactive-chart";
 import { AppFrame } from "@/app/components/app-frame";
+import { EmptyState, MetricCard, PageHeader, Panel, ProgressBar, StatusPill } from "@/app/components/ui-primitives";
 import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
 import {
   generateRecommendationsAction,
@@ -47,6 +48,12 @@ function formatRate(rate?: number | null) {
   if (rate == null) return "--";
   const sign = rate > 0 ? "+" : "";
   return `${sign}${rate.toFixed(2)} lb/week`;
+}
+
+function trendTone(rate?: number | null) {
+  if (rate == null) return "warn";
+  if (Math.abs(rate) < 0.25) return "good";
+  return rate > 0 ? "warn" : "bad";
 }
 
 export default async function DashboardPage({
@@ -137,6 +144,14 @@ export default async function DashboardPage({
   const weightRate = weeklyWeightRateLb(dailyWeights);
   const estimatedDailySurplus = weightRate == null ? null : Math.round((weightRate * 3500) / 7);
   const impliedMaintenance = avgCalories == null || estimatedDailySurplus == null ? null : Math.round(avgCalories - estimatedDailySurplus);
+  const energyNarrative =
+    weightRate == null || avgCalories == null
+      ? "Track more calorie days and weigh-ins to estimate whether you are cutting, maintaining, or gaining."
+      : weightRate > 0.25
+        ? `Gaining at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
+        : weightRate < -0.25
+          ? `Losing at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
+          : `Weight is roughly stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`;
   const whoopChartPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
     values: {
@@ -187,101 +202,51 @@ export default async function DashboardPage({
 
   return (
     <AppFrame active="overview">
-        <header className="hero-band" id="overview">
-          <div>
-            <p className="eyebrow">Today</p>
-            <h1>{nextSplit === "Rest" ? "Rest day" : `${nextSplit} targets`}</h1>
-            <p className="hero-copy">
-              Training, calories, protein, weight, and WHOOP readiness, tuned for size and progressive overload.
-            </p>
-          </div>
+        <PageHeader
+          eyebrow="Today"
+          title={nextSplit === "Rest" ? "Recovery day protocol" : `${nextSplit} command brief`}
+          description="Calories, protein, recovery, training load, and bodyweight trend combined into one decision layer."
+          variant="overview"
+        >
           <div className="hero-stack">
+            <div className="command-metric">
+              <span>Energy status</span>
+              <strong>{formatRate(weightRate)}</strong>
+              <small>{energyNarrative}</small>
+            </div>
             <div className="readiness-strip">
               <div className="readiness-ring">
                 <span className="ring" style={ringStyle(latestWhoop?.sleepPerformance ?? 0, 100, "#8fd3ff")} />
-                <div>
-                  <b>Sleep</b>
-                  <small>{latestWhoop?.sleepPerformance ? `${Math.round(latestWhoop.sleepPerformance)}%` : "--"}</small>
-                </div>
+                <div><b>Sleep</b><small>{latestWhoop?.sleepPerformance ? `${Math.round(latestWhoop.sleepPerformance)}%` : "--"}</small></div>
               </div>
               <div className="readiness-ring">
-                <span className="ring" style={ringStyle(latestWhoop?.recoveryScore ?? 0, 100, "#20f241")} />
-                <div>
-                  <b>Recovery</b>
-                  <small>{latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}</small>
-                </div>
+                <span className="ring" style={ringStyle(latestWhoop?.recoveryScore ?? 0, 100, "#43e68f")} />
+                <div><b>Recovery</b><small>{latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}</small></div>
               </div>
-              <div className="readiness-ring">
-                <span className="ring" style={ringStyle(latestWhoop?.strain ?? 0, 21, "#13a8ff")} />
-                <div>
-                  <b>Strain</b>
-                  <small>{latestWhoop?.strain ? latestWhoop.strain.toFixed(1) : "--"}</small>
-                </div>
-              </div>
-            </div>
-            <div className="hero-actions">
-              <form action={runHevyIncrementalAction}>
-                <button type="submit">Sync Hevy</button>
-              </form>
             </div>
           </div>
-        </header>
+        </PageHeader>
 
         {params.notice ? <div className="toast success">{params.notice}</div> : null}
         {params.error ? <div className="toast error-toast">{params.error}</div> : null}
 
-        <section className="quick-grid">
-          <div className="stat-tile">
-            <span>Calories</span>
-            <strong>{todayNutrition?.calories ?? 0}</strong>
-            <div className="progress-track">
-              <div
-                className="progress-fill orange"
-                style={{ width: `${Math.min(((todayNutrition?.calories ?? 0) / user.calorieGoal) * 100, 100)}%` }}
-              />
-            </div>
-            <small>{user.calorieGoal.toLocaleString()} kcal target</small>
-          </div>
-          <div className="stat-tile">
-            <span>Protein</span>
-            <strong>{Math.round(todayNutrition?.proteinG ?? 0)}g</strong>
-            <div className="progress-track">
-              <div
-                className="progress-fill blue"
-                style={{ width: `${proteinGoal ? Math.min(((todayNutrition?.proteinG ?? 0) / proteinGoal) * 100, 100) : 0}%` }}
-              />
-            </div>
-            <small>{proteinGoal ? `${proteinGoal}g target` : "Add weight to calculate target"}</small>
-          </div>
-          <div className="stat-tile">
-            <span>Weight</span>
-            <strong>{formatLb(latestWeightKg)}</strong>
-            <small>{weights.length ? `${weights.length} weigh-ins stored` : "WHOOP gives current weight only"}</small>
-          </div>
-          <div className={`stat-tile readiness ${statusClass(latestWhoop?.recoveryScore)}`}>
-            <span>Recovery</span>
-            <strong>{latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}</strong>
-            <small>
-              {latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms HRV` : "Run WHOOP backfill"}
-              {latestWhoop?.restingHeartRate ? ` / ${latestWhoop.restingHeartRate} RHR` : ""}
-            </small>
-          </div>
+        <section className="metric-grid">
+          <MetricCard label="Calories" value={(todayNutrition?.calories ?? 0).toLocaleString()} helper={`${user.calorieGoal.toLocaleString()} kcal target`} tone="orange">
+            <ProgressBar tone="orange" value={((todayNutrition?.calories ?? 0) / user.calorieGoal) * 100} />
+          </MetricCard>
+          <MetricCard label="Protein" value={`${Math.round(todayNutrition?.proteinG ?? 0)}g`} helper={proteinGoal ? `${proteinGoal}g target` : "Add weight to calculate target"} tone="blue">
+            <ProgressBar tone="blue" value={proteinGoal ? ((todayNutrition?.proteinG ?? 0) / proteinGoal) * 100 : 0} />
+          </MetricCard>
+          <MetricCard label="Weight" value={formatLb(latestWeightKg)} helper={weights.length ? `${dailyWeights.length} days, ${weights.length} samples` : "Apple Health sync ready"} tone="blue" />
+          <MetricCard label="Recovery" value={latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"} helper={latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms HRV${latestWhoop?.restingHeartRate ? ` / ${latestWhoop.restingHeartRate} RHR` : ""}` : "Run WHOOP backfill"} tone={statusClass(latestWhoop?.recoveryScore) as "neutral" | "good" | "warn" | "bad"} />
         </section>
 
         <section className="content-grid">
-          <div className="feature-panel training-panel" id="training">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">Next workout</p>
-                <h2>{nextSplit}</h2>
-              </div>
+          <Panel eyebrow="Next workout" title={nextSplit} className="training-panel" meta={
               <form action={generateRecommendationsAction}>
-                <button className="ghost-button" type="submit">
-                  Recalculate
-                </button>
+                <button className="ghost-button" type="submit">Recalculate</button>
               </form>
-            </div>
-
+            }>
             <div className="target-list">
               {recommendations.slice(0, 6).map((rec) => (
                 <article className="target-card" key={rec.id}>
@@ -298,22 +263,12 @@ export default async function DashboardPage({
                 </article>
               ))}
               {!recommendations.length ? (
-                <div className="empty-state">
-                  <strong>No targets yet</strong>
-                  <span>Run the Hevy backfill from Settings, then recalculate to generate exercise-level targets.</span>
-                </div>
+                <EmptyState title="No targets yet" detail="Run the Hevy backfill from Settings, then recalculate to generate exercise-level targets." />
               ) : null}
             </div>
-          </div>
+          </Panel>
 
-          <div className="feature-panel">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">Exercise progress</p>
-                <h2>Most trained lifts</h2>
-              </div>
-              <span className="metric-chip">{Math.round(weeklyVolumeLb).toLocaleString()} lb total this week</span>
-            </div>
+          <Panel eyebrow="Exercise progress" title="Most trained lifts" meta={<StatusPill tone="orange">{Math.round(weeklyVolumeLb).toLocaleString()} lb this week</StatusPill>}>
             <div className="exercise-list">
               {topExercises.map((exercise) => (
                 <div className="exercise-row" key={exercise.title}>
@@ -328,18 +283,9 @@ export default async function DashboardPage({
               ))}
               {!topExercises.length ? <p className="muted">No Hevy set data yet.</p> : null}
             </div>
-          </div>
+          </Panel>
 
-          <div className="feature-panel wide" id="nutrition">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">Nutrition</p>
-                <h2>Calories and protein</h2>
-              </div>
-              <span className="metric-chip">
-                {calorieAdherence}/30 calorie days, {proteinAdherence}/30 protein days
-              </span>
-            </div>
+          <Panel eyebrow="Nutrition" title="Calories and protein" className="wide" meta={<StatusPill>{calorieAdherence}/30 calorie days, {proteinAdherence}/30 protein days</StatusPill>}>
             <InteractiveChart
               title="Calories and protein"
               points={nutritionPoints}
@@ -348,16 +294,9 @@ export default async function DashboardPage({
                 { key: "protein", label: "Protein", color: "#7aa7ff", unit: "g", goal: proteinGoal ?? undefined },
               ]}
             />
-          </div>
+          </Panel>
 
-          <div className="feature-panel wide" id="recovery">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">WHOOP</p>
-                <h2>Recovery and strain</h2>
-              </div>
-              <span className="metric-chip">Last 7 days / {whoop.length} stored</span>
-            </div>
+          <Panel eyebrow="WHOOP" title="Recovery and strain" className="wide" meta={<StatusPill>{whoop.length} stored</StatusPill>}>
             <InteractiveChart
               title="WHOOP recovery and strain"
               points={whoopChartPoints}
@@ -367,16 +306,9 @@ export default async function DashboardPage({
                 { key: "strain", label: "Strain", color: "#13a8ff", decimals: 1, domain: [0, 21] },
               ]}
             />
-          </div>
+          </Panel>
 
-          <div className="feature-panel">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">Bodyweight</p>
-                <h2>Weight trend</h2>
-              </div>
-              <span className="metric-chip">{formatLb(latestWeightKg)}</span>
-            </div>
+          <Panel eyebrow="Bodyweight" title="Weight trend" meta={<StatusPill tone="blue">{formatLb(latestWeightKg)}</StatusPill>}>
             {weightPoints.length > 1 ? (
               <InteractiveChart
                 title="Bodyweight trend"
@@ -384,23 +316,11 @@ export default async function DashboardPage({
                 series={[{ key: "weight", label: "Bodyweight", color: "#7aa7ff", unit: "lb", decimals: 1, zeroBaseline: false }]}
               />
             ) : (
-              <div className="empty-state compact">
-                <strong>Historical weight needs import</strong>
-                <span>WHOOP only exposes the current body measurement. Import Apple Health or Renpho history in Settings.</span>
-              </div>
+              <EmptyState title="Historical weight needs import" detail="WHOOP only exposes the current body measurement. Import Apple Health or Renpho history in Settings." />
             )}
-          </div>
+          </Panel>
 
-          <div className="feature-panel">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">Energy balance</p>
-                <h2>Weight vs calories</h2>
-              </div>
-              <span className={`pill ${weightRate == null ? "warn" : Math.abs(weightRate) < 0.25 ? "good" : weightRate > 0 ? "warn" : "bad"}`}>
-                {formatRate(weightRate)}
-              </span>
-            </div>
+          <Panel eyebrow="Energy balance" title="Weight vs calories" meta={<StatusPill tone={trendTone(weightRate) as "good" | "warn" | "bad"}>{formatRate(weightRate)}</StatusPill>}>
             <div className="insight-grid">
               <div>
                 <span>Avg calories</span>
@@ -422,16 +342,9 @@ export default async function DashboardPage({
                     ? `You are losing while averaging about ${Math.round(avgCalories).toLocaleString()} kcal/day.`
                     : `Your weight is roughly stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`}
             </p>
-          </div>
+          </Panel>
 
-          <div className="feature-panel">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">Recent sessions</p>
-                <h2>Hevy workouts</h2>
-              </div>
-              <span className="metric-chip">{latestWorkout ? yyyyMmDd(latestWorkout.startTime) : "None"}</span>
-            </div>
+          <Panel eyebrow="Recent sessions" title="Hevy workouts" meta={<StatusPill>{latestWorkout ? yyyyMmDd(latestWorkout.startTime) : "None"}</StatusPill>}>
             <div className="session-list">
               {recentWorkouts.map((workout) => (
                 <div className="session-row" key={workout.id}>
@@ -444,15 +357,9 @@ export default async function DashboardPage({
               ))}
               {!recentWorkouts.length ? <p className="muted">No workouts synced yet.</p> : null}
             </div>
-          </div>
+          </Panel>
 
-          <div className="feature-panel">
-            <div className="panel-head">
-              <div>
-                <p className="eyebrow">Connections</p>
-                <h2>Sync health</h2>
-              </div>
-            </div>
+          <Panel eyebrow="Connections" title="Sync health">
             <div className="connection-list">
               <span className={`connection-pill ${connected.has(IntegrationProvider.WHOOP) ? "on" : ""}`}>WHOOP</span>
               <span className={`connection-pill ${connected.has(IntegrationProvider.HEVY) ? "on" : ""}`}>Hevy</span>
@@ -465,7 +372,7 @@ export default async function DashboardPage({
                 </button>
               </form>
             </div>
-          </div>
+          </Panel>
         </section>
     </AppFrame>
   );

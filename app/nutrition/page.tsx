@@ -1,5 +1,6 @@
 import { AppFrame } from "@/app/components/app-frame";
 import { InteractiveChart } from "@/app/components/interactive-chart";
+import { EmptyState, MetricCard, PageHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
@@ -59,56 +60,31 @@ export default async function NutritionPage({
 
   return (
     <AppFrame active="nutrition">
-      <header className="page-hero nutrition-hero">
-        <div>
-          <p className="eyebrow">Nutrition</p>
-          <h1>Fuel log</h1>
-          <p className="hero-copy">
-            Read-only nutrition data from your GPT logger, CSV imports, and daily macro aggregation.
-          </p>
-        </div>
-        <div className="hero-metric">
+      <PageHeader
+        eyebrow="Nutrition"
+        title="Fuel intelligence"
+        description="Daily calories, protein coverage, and meal history structured around consistency and bodyweight outcomes."
+        variant="nutrition"
+      >
+        <div className="command-metric">
           <span>Today</span>
           <strong>{todayNutrition?.calories ?? 0}</strong>
           <small>{user.calorieGoal.toLocaleString()} kcal target</small>
         </div>
-      </header>
+      </PageHeader>
 
       {params.notice ? <div className="toast success">{params.notice}</div> : null}
       {params.error ? <div className="toast error-toast">{params.error}</div> : null}
 
-      <section className="quick-grid">
-        <div className="stat-tile">
-          <span>Calories</span>
-          <strong>{todayNutrition?.calories ?? 0}</strong>
-          <small>{Math.max(user.calorieGoal - (todayNutrition?.calories ?? 0), 0)} kcal left</small>
-        </div>
-        <div className="stat-tile">
-          <span>Protein</span>
-          <strong>{formatMacro(todayNutrition?.proteinG)}</strong>
-          <small>{proteinGoal ? `${Math.max(proteinGoal - (todayNutrition?.proteinG ?? 0), 0).toFixed(0)}g left` : "No target"}</small>
-        </div>
-        <div className="stat-tile">
-          <span>Carbs</span>
-          <strong>{formatMacro(todayNutrition?.carbsG)}</strong>
-          <small>Logged today</small>
-        </div>
-        <div className="stat-tile">
-          <span>Fat</span>
-          <strong>{formatMacro(todayNutrition?.fatG)}</strong>
-          <small>Logged today</small>
-        </div>
+      <section className="metric-grid">
+        <MetricCard label="Calories" value={(todayNutrition?.calories ?? 0).toLocaleString()} helper={`${Math.max(user.calorieGoal - (todayNutrition?.calories ?? 0), 0).toLocaleString()} kcal left`} tone="orange" />
+        <MetricCard label="Protein" value={formatMacro(todayNutrition?.proteinG)} helper={proteinGoal ? `${Math.max(proteinGoal - (todayNutrition?.proteinG ?? 0), 0).toFixed(0)}g left` : "No target"} tone="blue" />
+        <MetricCard label="Carbs" value={formatMacro(todayNutrition?.carbsG)} helper="Logged today" />
+        <MetricCard label="Fat" value={formatMacro(todayNutrition?.fatG)} helper="Logged today" />
       </section>
 
       <section className="content-grid">
-        <div className="feature-panel wide">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Trend</p>
-              <h2>Calories and protein</h2>
-            </div>
-            <span className="metric-chip">30 days</span>
-          </div>
+        <Panel eyebrow="Trend" title="Calories and protein" className="wide" meta={<StatusPill>1W / 1M</StatusPill>}>
           <InteractiveChart
             title="Calories and protein"
             points={chartPoints}
@@ -117,16 +93,9 @@ export default async function NutritionPage({
               { key: "protein", label: "Protein", color: "#7aa7ff", unit: "g", goal: proteinGoal || undefined },
             ]}
           />
-        </div>
+        </Panel>
 
-        <div className="feature-panel training-panel">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Today</p>
-              <h2>Meals logged by GPT</h2>
-            </div>
-            <span className="metric-chip">{todayLogs.length} entries</span>
-          </div>
+        <Panel eyebrow="Today" title="Meals logged by GPT" className="training-panel" meta={<StatusPill>{todayLogs.length} entries</StatusPill>}>
           <div className="meal-list">
             {todayLogs.map((log) => (
               <article className="meal-row" key={log.id}>
@@ -143,22 +112,12 @@ export default async function NutritionPage({
               </article>
             ))}
             {!todayLogs.length ? (
-              <div className="empty-state">
-                <strong>No meals logged today</strong>
-                <span>Tell the FitOS GPT what you ate. Edits and deletes also happen through GPT, not this dashboard.</span>
-              </div>
+              <EmptyState title="No meals logged today" detail="Tell the FitOS GPT what you ate. Edits and deletes also happen through GPT, not this dashboard." />
             ) : null}
           </div>
-        </div>
+        </Panel>
 
-        <div className="feature-panel wide">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">History</p>
-              <h2>Recent nutrition entries</h2>
-            </div>
-            <span className="metric-chip">Read only</span>
-          </div>
+        <Panel eyebrow="History" title="Recent nutrition entries" className="wide" meta={<StatusPill>Read only</StatusPill>}>
           <div className="table-list">
             {recentLogs.map((log) => (
               <div className="history-row" key={log.id}>
@@ -170,7 +129,7 @@ export default async function NutritionPage({
             ))}
             {!recentLogs.length ? <p className="muted">No nutrition logs yet.</p> : null}
           </div>
-        </div>
+        </Panel>
       </section>
     </AppFrame>
   );

@@ -8,6 +8,7 @@ import {
   saveHevyKeyAction,
 } from "@/app/actions";
 import { AppFrame } from "@/app/components/app-frame";
+import { PageHeader, Panel } from "@/app/components/ui-primitives";
 
 function actionSchema(baseUrl: string) {
   const actionBaseUrl = baseUrl.startsWith("https://")
@@ -269,32 +270,25 @@ export default async function SettingsPage() {
 
   return (
     <AppFrame active="settings">
-      <header className="page-hero">
-        <div>
-          <p className="eyebrow">FitOS</p>
-          <h1>Settings</h1>
-          <p className="hero-copy">Connect sources, copy the Custom GPT Action schema, and backfill historical data.</p>
-        </div>
+      <PageHeader
+        eyebrow="FitOS"
+        title="Control center"
+        description="Connect sources, manage backfills, copy the GPT Action schema, and keep the operating system fed with clean data."
+      >
         <Link className="button secondary" href="/">
           Overview
         </Link>
-      </header>
+      </PageHeader>
 
       <section className="settings-grid">
-        <div className="panel">
-          <div className="section-title">
-            <h2>WHOOP</h2>
-          </div>
+        <Panel title="WHOOP" className="settings-panel">
           <p className="muted">Connect with OAuth once WHOOP env vars are configured.</p>
           <Link className="button" href="/api/whoop/connect">
             Connect WHOOP
           </Link>
-        </div>
+        </Panel>
 
-        <div className="panel form-stack">
-          <div className="section-title">
-            <h2>Hevy</h2>
-          </div>
+        <Panel title="Hevy" className="form-stack settings-panel">
           <form className="form-stack" action={saveHevyKeyAction}>
             <label>
               Hevy Pro API key
@@ -305,12 +299,9 @@ export default async function SettingsPage() {
           <form action={runHevyBackfillAction}>
             <button className="secondary" type="submit">Full Hevy backfill</button>
           </form>
-        </div>
+        </Panel>
 
-        <div className="panel">
-          <div className="section-title">
-            <h2>Custom GPT Action</h2>
-          </div>
+        <Panel title="Custom GPT Action" className="settings-panel wide">
           <p className="muted">
             ChatGPT cannot call <code>localhost</code>. Expose this app through a public HTTPS URL, set{" "}
             <code>APP_BASE_URL</code> to that URL, restart the app, then paste the schema below into your private GPT.
@@ -330,12 +321,9 @@ export default async function SettingsPage() {
           <div className="table-list">
             <code>Privacy policy URL: {isPublicHttps ? `${baseUrl}/privacy` : "https://your-domain.example/privacy"}</code>
           </div>
-        </div>
+        </Panel>
 
-        <div className="panel">
-          <div className="section-title">
-            <h2>Scheduled jobs</h2>
-          </div>
+        <Panel title="Scheduled jobs" className="settings-panel">
           <p className="muted">
             Configure your host scheduler to call these authenticated routes or use the dashboard buttons:
           </p>
@@ -347,9 +335,9 @@ export default async function SettingsPage() {
           <form action={runWhoopSyncAction} className="settings-action-row">
             <button type="submit">Backfill WHOOP now</button>
           </form>
-        </div>
+        </Panel>
 
-        <form className="panel form-stack" action={importNutritionCsvAction} encType="multipart/form-data">
+        <form className="panel-card form-stack settings-panel" action={importNutritionCsvAction} encType="multipart/form-data">
           <div className="section-title">
             <h2>Nutrition history</h2>
           </div>
@@ -368,7 +356,7 @@ export default async function SettingsPage() {
           <button type="submit">Import nutrition history</button>
         </form>
 
-        <form className="panel form-stack" action={importWeightCsvAction} encType="multipart/form-data">
+        <form className="panel-card form-stack settings-panel" action={importWeightCsvAction} encType="multipart/form-data">
           <div className="section-title">
             <h2>Weight history</h2>
           </div>
@@ -397,10 +385,7 @@ export default async function SettingsPage() {
           <button type="submit">Import weight history</button>
         </form>
 
-        <div className="panel">
-          <div className="section-title">
-            <h2>Apple Health shortcut</h2>
-          </div>
+        <Panel title="Apple Health shortcut" className="settings-panel">
           <p className="muted">
             For automatic weight sync, create an iOS Shortcut that finds Weight samples in Apple Health and POSTs them
             here whenever a measurement exists. Use this endpoint with header <code>x-health-sync-secret</code> set to{" "}
@@ -411,7 +396,7 @@ export default async function SettingsPage() {
             <code>{'{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}'}</code>
             <code>{'{"entries":[{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}]}'}</code>
           </div>
-        </div>
+        </Panel>
       </section>
     </AppFrame>
   );

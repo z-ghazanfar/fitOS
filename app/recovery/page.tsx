@@ -1,5 +1,6 @@
 import { AppFrame } from "@/app/components/app-frame";
 import { InteractiveChart } from "@/app/components/interactive-chart";
+import { EmptyState, MetricCard, PageHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
@@ -51,54 +52,31 @@ export default async function RecoveryPage({
 
   return (
     <AppFrame active="recovery">
-      <header className="page-hero recovery-hero">
-        <div>
-          <p className="eyebrow">Recovery</p>
-          <h1>Readiness and weight</h1>
-          <p className="hero-copy">WHOOP recovery, strain, sleep, HRV, RHR, and bodyweight history in one place.</p>
-        </div>
-        <div className={`hero-metric readiness ${statusClass(latestWhoop?.recoveryScore)}`}>
+      <PageHeader
+        eyebrow="Recovery"
+        title="Readiness control room"
+        description="WHOOP recovery, strain, sleep, HRV, RHR, and bodyweight signals translated into a daily readiness picture."
+        variant="recovery"
+      >
+        <div className={`command-metric readiness ${statusClass(latestWhoop?.recoveryScore)}`}>
           <span>Recovery</span>
           <strong>{latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}</strong>
           <small>{latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms HRV` : "Connect WHOOP"}</small>
         </div>
-      </header>
+      </PageHeader>
 
       {params.notice ? <div className="toast success">{params.notice}</div> : null}
       {params.error ? <div className="toast error-toast">{params.error}</div> : null}
 
-      <section className="quick-grid">
-        <div className={`stat-tile readiness ${statusClass(latestWhoop?.recoveryScore)}`}>
-          <span>Recovery</span>
-          <strong>{latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}</strong>
-          <small>0-100% WHOOP scale</small>
-        </div>
-        <div className="stat-tile">
-          <span>Strain</span>
-          <strong>{latestWhoop?.strain ? latestWhoop.strain.toFixed(1) : "--"}</strong>
-          <small>0-21 WHOOP scale</small>
-        </div>
-        <div className="stat-tile">
-          <span>Sleep</span>
-          <strong>{latestWhoop?.sleepPerformance ? `${Math.round(latestWhoop.sleepPerformance)}%` : "--"}</strong>
-          <small>Sleep performance</small>
-        </div>
-        <div className="stat-tile">
-          <span>Weight</span>
-          <strong>{formatLb(latestWeightKg)}</strong>
-          <small>{dailyWeights.length} days, {weights.length} samples stored</small>
-        </div>
+      <section className="metric-grid">
+        <MetricCard label="Recovery" value={latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"} helper="0-100% WHOOP scale" tone={statusClass(latestWhoop?.recoveryScore) as "neutral" | "good" | "warn" | "bad"} />
+        <MetricCard label="Strain" value={latestWhoop?.strain ? latestWhoop.strain.toFixed(1) : "--"} helper="0-21 WHOOP scale" tone="blue" />
+        <MetricCard label="Sleep" value={latestWhoop?.sleepPerformance ? `${Math.round(latestWhoop.sleepPerformance)}%` : "--"} helper="Sleep performance" tone="neutral" />
+        <MetricCard label="Weight" value={formatLb(latestWeightKg)} helper={`${dailyWeights.length} days, ${weights.length} samples`} tone="blue" />
       </section>
 
       <section className="content-grid">
-        <div className="feature-panel wide">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">WHOOP</p>
-              <h2>Recovery and strain</h2>
-            </div>
-            <span className="metric-chip">1W / 1M</span>
-          </div>
+        <Panel eyebrow="WHOOP" title="Recovery and strain" className="wide" meta={<StatusPill>1W / 1M</StatusPill>}>
           <InteractiveChart
             title="WHOOP recovery and strain"
             points={whoopChartPoints}
@@ -108,16 +86,9 @@ export default async function RecoveryPage({
               { key: "strain", label: "Strain", color: "#13a8ff", decimals: 1, domain: [0, 21] },
             ]}
           />
-        </div>
+        </Panel>
 
-        <div className="feature-panel training-panel">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Bodyweight</p>
-              <h2>Weight trend</h2>
-            </div>
-            <span className="metric-chip">{formatLb(latestWeightKg)}</span>
-          </div>
+        <Panel eyebrow="Bodyweight" title="Weight trend" className="training-panel" meta={<StatusPill tone="blue">{formatLb(latestWeightKg)}</StatusPill>}>
           {weightPoints.length > 1 ? (
             <InteractiveChart
               title="Bodyweight trend"
@@ -125,12 +96,9 @@ export default async function RecoveryPage({
               series={[{ key: "weight", label: "Bodyweight", color: "#7aa7ff", unit: "lb", decimals: 1, zeroBaseline: false }]}
             />
           ) : (
-            <div className="empty-state compact">
-              <strong>Historical weight needs import</strong>
-              <span>Use an Apple Health or Renpho CSV export to backfill trend data.</span>
-            </div>
+            <EmptyState title="Historical weight needs import" detail="Use an Apple Health or Renpho CSV export to backfill trend data." />
           )}
-        </div>
+        </Panel>
 
       </section>
     </AppFrame>

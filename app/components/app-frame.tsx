@@ -3,22 +3,27 @@ import { logout } from "@/app/actions";
 import { AutoSyncOnOpen } from "@/app/components/auto-sync-on-open";
 
 const navItems = [
-  { href: "/", label: "Overview", key: "overview" },
-  { href: "/training", label: "Training", key: "training" },
-  { href: "/nutrition", label: "Nutrition", key: "nutrition" },
-  { href: "/recovery", label: "Recovery", key: "recovery" },
+  { href: "/", label: "Overview", key: "overview", short: "OS" },
+  { href: "/training", label: "Training", key: "training", short: "TR" },
+  { href: "/nutrition", label: "Nutrition", key: "nutrition", short: "NT" },
+  { href: "/recovery", label: "Recovery", key: "recovery", short: "RC" },
 ];
 
 export function AppFrame({ active, children }: { active: string; children: React.ReactNode }) {
   return (
     <main className="app-shell">
       <aside className="sidebar">
-        <Link className="app-mark" href="/" aria-label="FitOS overview">
-          FitOS
+        <Link className="brand-lockup" href="/" aria-label="FitOS overview">
+          <span className="app-mark">F</span>
+          <span>
+            <b>FitOS</b>
+            <small>Fitness command center</small>
+          </span>
         </Link>
         <nav className="side-nav" aria-label="Primary navigation">
           {navItems.map((item) => (
             <Link className={active === item.key ? "active" : ""} href={item.href} key={item.key}>
+              <span>{item.short}</span>
               {item.label}
             </Link>
           ))}
@@ -38,6 +43,14 @@ export function AppFrame({ active, children }: { active: string; children: React
         <AutoSyncOnOpen />
         {children}
       </section>
+      <nav className="bottom-nav" aria-label="Mobile navigation">
+        {navItems.map((item) => (
+          <Link className={active === item.key ? "active" : ""} href={item.href} key={item.key}>
+            <span>{item.short}</span>
+            {item.label}
+          </Link>
+        ))}
+      </nav>
     </main>
   );
 }

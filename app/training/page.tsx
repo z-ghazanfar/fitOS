@@ -1,4 +1,5 @@
 import { AppFrame } from "@/app/components/app-frame";
+import { EmptyState, PageHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
 import {
   generateRecommendationsAction,
   runHevyIncrementalAction,
@@ -78,33 +79,28 @@ export default async function TrainingPage({
 
   return (
     <AppFrame active="training">
-      <header className="page-hero training-hero">
-        <div>
-          <p className="eyebrow">Training</p>
-          <h1>{nextSplit === "Rest" ? "Rest day" : `${nextSplit} targets`}</h1>
-          <p className="hero-copy">Hevy history converted into practical next-session targets and overload signals.</p>
-        </div>
-        <div className="hero-metric">
+      <PageHeader
+        eyebrow="Training"
+        title={nextSplit === "Rest" ? "Rest day" : `${nextSplit} targets`}
+        description="Hevy history converted into practical next-session targets, volume signals, and progressive overload cues."
+        variant="training"
+      >
+        <div className="command-metric">
           <span>This week</span>
           <strong>{Math.round(weeklyVolumeLb).toLocaleString()}</strong>
           <small>lb total volume</small>
         </div>
-      </header>
+      </PageHeader>
 
       {params.notice ? <div className="toast success">{params.notice}</div> : null}
       {params.error ? <div className="toast error-toast">{params.error}</div> : null}
 
       <section className="content-grid">
-        <div className="feature-panel training-panel">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Next workout</p>
-              <h2>{nextSplit}</h2>
-            </div>
+        <Panel eyebrow="Next workout" title={nextSplit} className="training-panel" meta={
             <form action={generateRecommendationsAction}>
               <button className="ghost-button" type="submit">Recalculate</button>
             </form>
-          </div>
+          }>
           <div className="target-list">
             {recommendations.map((rec) => (
               <article className="target-card" key={rec.id}>
@@ -119,21 +115,12 @@ export default async function TrainingPage({
               </article>
             ))}
             {!recommendations.length ? (
-              <div className="empty-state">
-                <strong>No targets yet</strong>
-                <span>Run the Hevy backfill from Settings, then recalculate recommendations.</span>
-              </div>
+              <EmptyState title="No targets yet" detail="Run the Hevy backfill from Settings, then recalculate recommendations." />
             ) : null}
           </div>
-        </div>
+        </Panel>
 
-        <div className="feature-panel">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Sync</p>
-              <h2>Hevy connection</h2>
-            </div>
-          </div>
+        <Panel eyebrow="Sync" title="Hevy connection">
           <div className="sync-actions vertical">
             <form action={runHevyIncrementalAction}><button type="submit">Sync latest workouts</button></form>
           </div>
@@ -142,16 +129,9 @@ export default async function TrainingPage({
             <strong>{lastWorkout?.title ?? "No workouts synced"}</strong>
             <small>{lastWorkout ? yyyyMmDd(lastWorkout.startTime) : "Connect Hevy in Settings"}</small>
           </div>
-        </div>
+        </Panel>
 
-        <div className="feature-panel wide">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Progress</p>
-              <h2>Most trained lifts</h2>
-            </div>
-            <span className="metric-chip">Last 90 days</span>
-          </div>
+        <Panel eyebrow="Progress" title="Most trained lifts" className="wide" meta={<StatusPill>Last 90 days</StatusPill>}>
           <div className="exercise-list">
             {topExercises.map((exercise) => (
               <div className="exercise-row" key={exercise.title}>
@@ -164,15 +144,9 @@ export default async function TrainingPage({
             ))}
             {!topExercises.length ? <p className="muted">No Hevy set data yet.</p> : null}
           </div>
-        </div>
+        </Panel>
 
-        <div className="feature-panel wide">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Sessions</p>
-              <h2>Recent workouts</h2>
-            </div>
-          </div>
+        <Panel eyebrow="Sessions" title="Recent workouts" className="wide">
           <div className="session-grid">
             {workouts.map((workout) => (
               <article className="session-card" key={workout.id}>
@@ -182,7 +156,7 @@ export default async function TrainingPage({
               </article>
             ))}
           </div>
-        </div>
+        </Panel>
       </section>
     </AppFrame>
   );

@@ -32,9 +32,11 @@ export default async function LoginPage({
 
   return (
     <main className="login-wrap">
+      <div className="login-orb" aria-hidden="true" />
       <form action={login} className="login-card">
+        <p className="eyebrow">Private command center</p>
         <h1>FitOS</h1>
-        <p>Sign in to your private training, nutrition, and recovery workspace.</p>
+        <p>Sign in to your luxury fitness operating system for training, nutrition, recovery, and bodyweight decisions.</p>
         <div className="form-stack">
           <label>
             Email

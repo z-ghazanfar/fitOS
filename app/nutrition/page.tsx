@@ -19,7 +19,7 @@ export default async function NutritionPage({
   const today = startOfUtcDay(new Date());
   const monthStart = addUtcDays(today, -29);
   const latestWeight = await prisma.bodyWeightLog.findFirst({
-    where: { userId: user.id },
+    where: { userId: user.id, source: { not: "whoop_body_measurement" } },
     orderBy: { measuredAt: "desc" },
   });
   const proteinGoal = latestWeight?.weightKg

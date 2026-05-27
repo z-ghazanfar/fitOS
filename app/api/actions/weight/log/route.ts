@@ -5,9 +5,18 @@ import { lbToKg } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { timingSafeEqualText } from "@/lib/security/crypto";
 
+const weightSchema = z.union([z.number(), z.string()]).transform((value, context) => {
+  const parsed = typeof value === "number" ? value : Number(value.match(/-?\d+(?:\.\d+)?/)?.[0]);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    context.addIssue({ code: z.ZodIssueCode.custom, message: "Weight must be a positive number." });
+    return z.NEVER;
+  }
+  return parsed;
+});
+
 const entrySchema = z.object({
-  measuredAt: z.string(),
-  weight: z.number().positive(),
+  measuredAt: z.union([z.string(), z.number()]),
+  weight: weightSchema,
   unit: z.enum(["lb", "kg"]).default("lb"),
   source: z.string().optional(),
 });
@@ -15,7 +24,7 @@ const entrySchema = z.object({
 const schema = z.union([
   entrySchema,
   z.object({
-    entries: z.array(entrySchema).min(1).max(1000),
+    entries: z.union([entrySchema, z.array(entrySchema).min(1).max(1000)]),
   }),
 ]);
 
@@ -30,7 +39,7 @@ function requireHealthSecret(request: NextRequest) {
   return null;
 }
 
-function normalizeDate(value: string) {
+function normalizeDate(value: string | number) {
   const date = new Date(value);
   if (Number.isNaN(+date)) {
     throw new Error(`Invalid measuredAt date: ${value}`);
@@ -49,9 +58,10 @@ export async function POST(request: NextRequest) {
 
   const user = await requireApiUser();
   const entries = "entries" in parsed.data ? parsed.data.entries : [parsed.data];
+  const normalizedEntries = Array.isArray(entries) ? entries : [entries];
   let imported = 0;
 
-  for (const entry of entries) {
+  for (const entry of normalizedEntries) {
     const measuredAt = normalizeDate(entry.measuredAt);
     const weightKg = entry.unit === "kg" ? entry.weight : lbToKg(entry.weight);
     const source = entry.source ?? "apple_health_shortcut";

@@ -58,7 +58,7 @@ export default async function DashboardPage({
       orderBy: { date: "asc" },
     }),
     prisma.bodyWeightLog.findMany({
-      where: { userId: user.id, measuredAt: { gte: trainingStart } },
+      where: { userId: user.id, measuredAt: { gte: trainingStart }, source: { not: "whoop_body_measurement" } },
       orderBy: { measuredAt: "asc" },
     }),
     prisma.whoopDailyMetric.findMany({

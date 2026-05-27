@@ -80,45 +80,123 @@ export async function importWeightCsvAction(formData: FormData) {
   const user = await requireUser();
   const raw = String(formData.get("csv") ?? "");
   const unit = String(formData.get("unit") ?? "lb");
-  const rows = raw
-    .split(/\r?\n/)
-    .map((row) => row.trim())
-    .filter(Boolean);
+  const entries = parseWeightCsv(raw, unit === "kg" ? "kg" : "lb");
 
   let imported = 0;
-  for (const row of rows) {
-    const [dateRaw, weightRaw] = row.split(",").map((value) => value?.trim());
-    if (!dateRaw || !weightRaw || dateRaw.toLowerCase() === "date") {
-      continue;
-    }
-
-    const measuredAt = new Date(`${dateRaw}T00:00:00.000Z`);
-    const parsedWeight = Number(weightRaw);
-    if (Number.isNaN(+measuredAt) || !Number.isFinite(parsedWeight) || parsedWeight <= 0) {
-      continue;
-    }
-
-    const weightKg = unit === "kg" ? parsedWeight : lbToKg(parsedWeight);
+  for (const entry of entries) {
     await prisma.bodyWeightLog.upsert({
       where: {
         userId_measuredAt_source: {
           userId: user.id,
-          measuredAt,
-          source: "manual_weight_import",
+          measuredAt: entry.measuredAt,
+          source: entry.source,
         },
       },
-      update: { weightKg },
+      update: { weightKg: entry.weightKg },
       create: {
         userId: user.id,
-        measuredAt,
-        weightKg,
-        source: "manual_weight_import",
+        measuredAt: entry.measuredAt,
+        weightKg: entry.weightKg,
+        source: entry.source,
       },
     });
     imported += 1;
   }
 
   redirect(syncMessage({ notice: `Imported ${imported} historical weight entries.` }));
+}
+
+type WeightUnit = "lb" | "kg";
+
+type ParsedWeightEntry = {
+  measuredAt: Date;
+  weightKg: number;
+  source: string;
+};
+
+function parseWeightCsv(raw: string, fallbackUnit: WeightUnit) {
+  const rows = raw
+    .split(/\r?\n/)
+    .map((row) => row.trim())
+    .filter(Boolean);
+
+  if (!rows.length) return [];
+
+  const headers = splitCsvLine(rows[0]).map(normalizeHeader);
+  const dateIndex = headers.findIndex((header) => header === "date" || header === "measuredat" || header === "datetime");
+  const timeIndex = headers.findIndex((header) => header === "time");
+  const weightIndex = headers.findIndex((header) => header === "weight" || header === "weightlb" || header === "weightkg");
+  const hasHeader = dateIndex >= 0 && weightIndex >= 0;
+  const isRenpho = hasHeader && headers.some((header) => ["bmi", "bodyfat", "skeletalmuscle", "bmrkcal"].includes(header));
+  const source = isRenpho ? "renpho_csv_import" : "manual_weight_import";
+  const headerUnit = hasHeader && headers[weightIndex].includes("kg") ? "kg" : hasHeader && headers[weightIndex].includes("lb") ? "lb" : null;
+  const unit = headerUnit ?? fallbackUnit;
+  const entriesByDate = new Map<string, ParsedWeightEntry>();
+
+  for (const row of rows.slice(hasHeader ? 1 : 0)) {
+    const values = splitCsvLine(row);
+    const dateRaw = values[hasHeader ? dateIndex : 0];
+    const timeRaw = hasHeader && timeIndex >= 0 ? values[timeIndex] : undefined;
+    const weightRaw = values[hasHeader ? weightIndex : 1];
+    const measuredAt = parseWeightMeasuredAt(dateRaw, timeRaw);
+    const parsedWeight = Number(weightRaw?.replace(/,/g, ""));
+
+    if (!measuredAt || Number.isNaN(+measuredAt) || !Number.isFinite(parsedWeight) || parsedWeight <= 0) {
+      continue;
+    }
+
+    const dateKey = measuredAt.toISOString().slice(0, 10);
+    const current = entriesByDate.get(dateKey);
+    const entry = {
+      measuredAt,
+      weightKg: unit === "kg" ? parsedWeight : lbToKg(parsedWeight),
+      source,
+    };
+
+    if (!current || measuredAt.getTime() > current.measuredAt.getTime()) {
+      entriesByDate.set(dateKey, entry);
+    }
+  }
+
+  return [...entriesByDate.values()].sort((a, b) => a.measuredAt.getTime() - b.measuredAt.getTime());
+}
+
+function parseWeightMeasuredAt(dateRaw?: string, timeRaw?: string) {
+  if (!dateRaw) return null;
+  const dateParts = parseDateParts(dateRaw);
+  if (!dateParts) return null;
+  const timeParts = parseTimeParts(timeRaw);
+  return new Date(Date.UTC(dateParts.year, dateParts.month - 1, dateParts.day, timeParts.hour, timeParts.minute, timeParts.second));
+}
+
+function parseDateParts(value: string) {
+  const trimmed = value.trim();
+  const iso = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (iso) {
+    return { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]) };
+  }
+
+  const slash = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (!slash) return null;
+
+  const rawYear = Number(slash[3]);
+  const year = rawYear < 100 ? (rawYear >= 70 ? 1900 + rawYear : 2000 + rawYear) : rawYear;
+  return { year, month: Number(slash[1]), day: Number(slash[2]) };
+}
+
+function parseTimeParts(value?: string) {
+  const trimmed = (value ?? "").replace(/[\u00a0\u202f]/g, " ").trim();
+  if (!trimmed) return { hour: 0, minute: 0, second: 0 };
+
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([ap]m)?$/i);
+  if (!match) return { hour: 0, minute: 0, second: 0 };
+
+  const period = match[4]?.toLowerCase();
+  let hour = Number(match[1]);
+  if (period === "pm" && hour < 12) hour += 12;
+  if (period === "am" && hour === 12) hour = 0;
+
+  return { hour, minute: Number(match[2]), second: Number(match[3] ?? 0) };
 }
 
 function splitCsvLine(row: string) {

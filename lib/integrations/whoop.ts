@@ -217,25 +217,6 @@ export async function syncWhoopBodyMeasurement(userId: string) {
   );
 
   const date = startOfUtcDay(new Date());
-  if (body.weight_kilogram) {
-    await prisma.bodyWeightLog.upsert({
-      where: {
-        userId_measuredAt_source: {
-          userId,
-          measuredAt: date,
-          source: "whoop_body_measurement",
-        },
-      },
-      update: { weightKg: body.weight_kilogram },
-      create: {
-        userId,
-        measuredAt: date,
-        weightKg: body.weight_kilogram,
-        source: "whoop_body_measurement",
-      },
-    });
-  }
-
   await prisma.whoopDailyMetric.upsert({
     where: { userId_date: { userId, date } },
     update: {

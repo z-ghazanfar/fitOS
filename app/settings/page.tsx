@@ -340,8 +340,8 @@ export default async function SettingsPage() {
             <h2>Weight history</h2>
           </div>
           <p className="muted">
-            WHOOP exposes current body measurement only. Paste Apple Health or Renpho history as CSV to backfill the
-            trend chart.
+            WHOOP exposes current body measurement only, so scheduled WHOOP sync will not create weight trend points.
+            Paste Apple Health or Renpho history as CSV to backfill the trend chart.
           </p>
           <label>
             Unit
@@ -352,7 +352,11 @@ export default async function SettingsPage() {
           </label>
           <label>
             CSV rows
-            <textarea name="csv" placeholder={"date,weight\n2026-05-20,178.4\n2026-05-21,178.8"} required />
+            <textarea
+              name="csv"
+              placeholder={"Date, Time, Weight(lb),BMI\n5/26/26,12:17:53 PM,193.4,24.2\n\ndate,weight\n2026-05-20,178.4"}
+              required
+            />
           </label>
           <button type="submit">Import weight history</button>
         </form>
@@ -363,7 +367,7 @@ export default async function SettingsPage() {
           </div>
           <p className="muted">
             For automatic weight sync, create an iOS Shortcut that finds Weight samples in Apple Health and POSTs them
-            here. Use this endpoint with header <code>x-health-sync-secret</code> set to{" "}
+            here whenever a measurement exists. Use this endpoint with header <code>x-health-sync-secret</code> set to{" "}
             <code>APPLE_HEALTH_SYNC_SECRET</code>.
           </p>
           <div className="table-list">

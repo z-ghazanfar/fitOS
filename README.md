@@ -118,6 +118,8 @@ For creates, send estimates for:
 
 ### Apple Health weight sync
 
+WHOOP only exposes the current body measurement, not a dated bodyweight history. The app stores WHOOP body measurement context on `WhoopDailyMetric`, but it does not create bodyweight trend points from scheduled WHOOP sync because that can duplicate a stale weight across multiple days.
+
 Apple Health data is not available through a normal web API. For automatic bodyweight sync without an iOS app, create an iOS Shortcut:
 
 1. Use `Find Health Samples` for `Weight`.
@@ -141,6 +143,22 @@ For a batch backfill, send:
   ]
 }
 ```
+
+You can also paste a Renpho CSV export into the dashboard importer. It accepts either simple rows:
+
+```csv
+date,weight
+2026-05-20,196.4
+```
+
+or the Renpho format:
+
+```csv
+Date, Time, Weight(lb),BMI
+5/26/26,12:17:53 PM,193.4,24.2
+```
+
+If the export has repeated samples on the same day, the importer keeps the latest sample for that day.
 
 ## Scheduled jobs
 

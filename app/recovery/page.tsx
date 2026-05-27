@@ -28,7 +28,10 @@ export default async function RecoveryPage({
   const start = addUtcDays(today, -89);
   const [whoop, weights] = await Promise.all([
     prisma.whoopDailyMetric.findMany({ where: { userId: user.id, date: { gte: start } }, orderBy: { date: "asc" } }),
-    prisma.bodyWeightLog.findMany({ where: { userId: user.id, measuredAt: { gte: start } }, orderBy: { measuredAt: "asc" } }),
+    prisma.bodyWeightLog.findMany({
+      where: { userId: user.id, measuredAt: { gte: start }, source: { not: "whoop_body_measurement" } },
+      orderBy: { measuredAt: "asc" },
+    }),
   ]);
 
   const latestWhoop = [...whoop].reverse().find((day) => day.recoveryScore || day.strain || day.sleepPerformance);
@@ -123,7 +126,10 @@ export default async function RecoveryPage({
               <h2>Import weight CSV</h2>
             </div>
           </div>
-          <p className="muted">Paste rows as <code>date,weight</code>. Keep unit set to pounds unless your export is kg.</p>
+          <p className="muted">
+            Paste rows as <code>date,weight</code> or the full Renpho export with <code>Date</code>, <code>Time</code>, and{" "}
+            <code>Weight(lb)</code>. Keep unit set to pounds unless your export is kg.
+          </p>
           <label>
             Unit
             <select name="unit" defaultValue="lb">
@@ -131,7 +137,11 @@ export default async function RecoveryPage({
               <option value="kg">Kilograms</option>
             </select>
           </label>
-          <textarea name="csv" placeholder={"date,weight\n2026-05-20,196.4\n2026-05-21,196.8"} required />
+          <textarea
+            name="csv"
+            placeholder={"Date, Time, Weight(lb),BMI\n5/26/26,12:17:53 PM,193.4,24.2\n\ndate,weight\n2026-05-20,196.4"}
+            required
+          />
           <button type="submit">Import weight history</button>
         </form>
       </section>

@@ -247,7 +247,7 @@ export async function importNutritionCsvAction(formData: FormData) {
     .filter(Boolean);
 
   if (!rows.length) {
-    redirect(`/nutrition?${new URLSearchParams({ error: "No nutrition CSV rows found." }).toString()}`);
+    redirect(syncMessage({ error: "No nutrition CSV rows found." }));
   }
 
   const headers = splitCsvLine(rows[0]).map(normalizeHeader);
@@ -260,9 +260,7 @@ export async function importNutritionCsvAction(formData: FormData) {
   const fatIndex = headerIndex(["fat", "fatg", "fatgrams"]);
 
   if (dateIndex === -1 || caloriesIndex === -1 || proteinIndex === -1) {
-    redirect(
-      `/nutrition?${new URLSearchParams({ error: "Nutrition CSV needs at least date, calories, and protein columns." }).toString()}`,
-    );
+    redirect(syncMessage({ error: "Nutrition CSV needs at least date, calories, and protein columns." }));
   }
 
   let imported = 0;
@@ -302,5 +300,5 @@ export async function importNutritionCsvAction(formData: FormData) {
     await recomputeDailyNutrition(user.id, date);
   }
 
-  redirect(`/nutrition?${new URLSearchParams({ notice: `Imported ${imported} nutrition entries.` }).toString()}`);
+  redirect(syncMessage({ notice: `Imported ${imported} nutrition entries.` }));
 }

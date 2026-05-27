@@ -1,7 +1,5 @@
 import { AppFrame } from "@/app/components/app-frame";
-import { MiniChart } from "@/app/components/mini-chart";
-import { WhoopChart } from "@/app/components/whoop-chart";
-import { importWeightCsvAction, runWhoopSyncAction } from "@/app/actions";
+import { InteractiveChart } from "@/app/components/interactive-chart";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
@@ -40,12 +38,14 @@ export default async function RecoveryPage({
   const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
   const whoopChartPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
-    recovery: day.recoveryScore ?? null,
-    strain: day.strain ?? null,
+    values: {
+      recovery: day.recoveryScore ?? null,
+      strain: day.strain ?? null,
+    },
   }));
   const weightPoints = dailyWeights.map((weight) => ({
     label: weight.date,
-    value: weight.weightLb,
+    values: { weight: weight.weightLb },
     detail: `${weight.weightLb.toFixed(1)} lb on ${weight.date}${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
   }));
 
@@ -97,11 +97,17 @@ export default async function RecoveryPage({
               <p className="eyebrow">WHOOP</p>
               <h2>Recovery and strain</h2>
             </div>
-            <form action={runWhoopSyncAction}>
-              <button type="submit">Backfill WHOOP</button>
-            </form>
+            <span className="metric-chip">1W / 1M</span>
           </div>
-          <WhoopChart points={whoopChartPoints} />
+          <InteractiveChart
+            title="WHOOP recovery and strain"
+            points={whoopChartPoints}
+            defaultRangeDays={7}
+            series={[
+              { key: "recovery", label: "Recovery", color: "#39d98a", unit: "%", domain: [0, 100] },
+              { key: "strain", label: "Strain", color: "#13a8ff", decimals: 1, domain: [0, 21] },
+            ]}
+          />
         </div>
 
         <div className="feature-panel training-panel">
@@ -113,7 +119,11 @@ export default async function RecoveryPage({
             <span className="metric-chip">{formatLb(latestWeightKg)}</span>
           </div>
           {weightPoints.length > 1 ? (
-            <MiniChart points={weightPoints} color="#7aa7ff" valueLabel="Bodyweight" yLabel="lb" zeroBaseline={false} />
+            <InteractiveChart
+              title="Bodyweight trend"
+              points={weightPoints}
+              series={[{ key: "weight", label: "Bodyweight", color: "#7aa7ff", unit: "lb", decimals: 1, zeroBaseline: false }]}
+            />
           ) : (
             <div className="empty-state compact">
               <strong>Historical weight needs import</strong>
@@ -122,34 +132,6 @@ export default async function RecoveryPage({
           )}
         </div>
 
-        <form className="feature-panel form-stack" action={importWeightCsvAction} encType="multipart/form-data">
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Backfill</p>
-              <h2>Import weight CSV</h2>
-            </div>
-          </div>
-          <p className="muted">
-            Paste rows as <code>date,weight</code> or the full Renpho export with <code>Date</code>, <code>Time</code>, and{" "}
-            <code>Weight(lb)</code>. Keep unit set to pounds unless your export is kg.
-          </p>
-          <label>
-            Unit
-            <select name="unit" defaultValue="lb">
-              <option value="lb">Pounds</option>
-              <option value="kg">Kilograms</option>
-            </select>
-          </label>
-          <label>
-            CSV file
-            <input name="csvFile" type="file" accept=".csv,text/csv" />
-          </label>
-          <textarea
-            name="csv"
-            placeholder={"Date, Time, Weight(lb),BMI\n5/26/26,12:17:53 PM,193.4,24.2\n\ndate,weight\n2026-05-20,196.4"}
-          />
-          <button type="submit">Import weight history</button>
-        </form>
       </section>
     </AppFrame>
   );

@@ -1,6 +1,5 @@
 import { AppFrame } from "@/app/components/app-frame";
-import { MiniChart } from "@/app/components/mini-chart";
-import { importNutritionCsvAction } from "@/app/actions";
+import { InteractiveChart } from "@/app/components/interactive-chart";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
@@ -51,8 +50,10 @@ export default async function NutritionPage({
     const record = nutritionByDate.get(yyyyMmDd(date));
     return {
       label: yyyyMmDd(date),
-      value: record?.calories ?? null,
-      secondary: record?.proteinG ?? null,
+      values: {
+        calories: record?.calories ?? null,
+        protein: record?.proteinG ?? null,
+      },
     };
   });
 
@@ -108,15 +109,13 @@ export default async function NutritionPage({
             </div>
             <span className="metric-chip">30 days</span>
           </div>
-          <MiniChart
+          <InteractiveChart
+            title="Calories and protein"
             points={chartPoints}
-            goal={user.calorieGoal}
-            secondaryGoal={proteinGoal || undefined}
-            valueLabel="Calories"
-            secondaryLabel="Protein"
-            yLabel="kcal / grams"
-            color="#ff8a3d"
-            secondaryColor="#7aa7ff"
+            series={[
+              { key: "calories", label: "Calories", color: "#ff8a3d", unit: "kcal", goal: user.calorieGoal },
+              { key: "protein", label: "Protein", color: "#7aa7ff", unit: "g", goal: proteinGoal || undefined },
+            ]}
           />
         </div>
 
@@ -151,22 +150,6 @@ export default async function NutritionPage({
             ) : null}
           </div>
         </div>
-
-        <form className="feature-panel form-stack" action={importNutritionCsvAction}>
-          <div className="panel-head">
-            <div>
-              <p className="eyebrow">Backfill</p>
-              <h2>Import macro history</h2>
-            </div>
-          </div>
-          <p className="muted">
-            Upload a CSV with at least <code>date</code>, <code>calories</code>, and <code>protein</code>. Optional
-            columns: <code>meal</code>, <code>carbs</code>, <code>fat</code>.
-          </p>
-          <input name="csvFile" type="file" accept=".csv,text/csv" />
-          <textarea name="csv" placeholder={"date,meal,calories,protein,carbs,fat\n2026-05-20,Daily total,3000,170,350,80"} />
-          <button type="submit">Import nutrition CSV</button>
-        </form>
 
         <div className="feature-panel wide">
           <div className="panel-head">

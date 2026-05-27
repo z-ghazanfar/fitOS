@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
-import { importWeightCsvAction, saveHevyKeyAction } from "@/app/actions";
+import {
+  importNutritionCsvAction,
+  importWeightCsvAction,
+  runHevyBackfillAction,
+  runWhoopSyncAction,
+  saveHevyKeyAction,
+} from "@/app/actions";
 import { AppFrame } from "@/app/components/app-frame";
 
 function actionSchema(baseUrl: string) {
@@ -285,16 +291,21 @@ export default async function SettingsPage() {
           </Link>
         </div>
 
-        <form className="panel form-stack" action={saveHevyKeyAction}>
+        <div className="panel form-stack">
           <div className="section-title">
             <h2>Hevy</h2>
           </div>
-          <label>
-            Hevy Pro API key
-            <input name="apiKey" type="password" placeholder="Paste API key" required />
-          </label>
-          <button type="submit">Save encrypted key</button>
-        </form>
+          <form className="form-stack" action={saveHevyKeyAction}>
+            <label>
+              Hevy Pro API key
+              <input name="apiKey" type="password" placeholder="Paste API key" required />
+            </label>
+            <button type="submit">Save encrypted key</button>
+          </form>
+          <form action={runHevyBackfillAction}>
+            <button className="secondary" type="submit">Full Hevy backfill</button>
+          </form>
+        </div>
 
         <div className="panel">
           <div className="section-title">
@@ -333,7 +344,29 @@ export default async function SettingsPage() {
             <code>POST /api/sync/hevy/events</code>
             <code>POST /api/recommendations/generate</code>
           </div>
+          <form action={runWhoopSyncAction} className="settings-action-row">
+            <button type="submit">Backfill WHOOP now</button>
+          </form>
         </div>
+
+        <form className="panel form-stack" action={importNutritionCsvAction} encType="multipart/form-data">
+          <div className="section-title">
+            <h2>Nutrition history</h2>
+          </div>
+          <p className="muted">
+            Upload a CSV with at least <code>date</code>, <code>calories</code>, and <code>protein</code>. Optional columns:
+            <code>meal</code>, <code>carbs</code>, <code>fat</code>.
+          </p>
+          <label>
+            CSV file
+            <input name="csvFile" type="file" accept=".csv,text/csv" />
+          </label>
+          <label>
+            CSV rows
+            <textarea name="csv" placeholder={"date,meal,calories,protein,carbs,fat\n2026-05-20,Daily total,3000,170,350,80"} />
+          </label>
+          <button type="submit">Import nutrition history</button>
+        </form>
 
         <form className="panel form-stack" action={importWeightCsvAction} encType="multipart/form-data">
           <div className="section-title">

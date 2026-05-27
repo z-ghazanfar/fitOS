@@ -2,15 +2,12 @@ import { IntegrationProvider } from "@prisma/client";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
-import { MiniChart } from "@/app/components/mini-chart";
-import { WhoopChart } from "@/app/components/whoop-chart";
+import { InteractiveChart } from "@/app/components/interactive-chart";
 import { AppFrame } from "@/app/components/app-frame";
 import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
 import {
   generateRecommendationsAction,
-  runHevyBackfillAction,
   runHevyIncrementalAction,
-  runWhoopSyncAction,
 } from "@/app/actions";
 
 function formatLb(kg?: number | null) {
@@ -124,13 +121,15 @@ export default async function DashboardPage({
     const record = nutritionByDate.get(yyyyMmDd(date));
     return {
       label: yyyyMmDd(date),
-      value: record?.calories ?? null,
-      secondary: record?.proteinG ?? null,
+      values: {
+        calories: record?.calories ?? null,
+        protein: record?.proteinG ?? null,
+      },
     };
   });
   const weightPoints = dailyWeights.map((weight) => ({
     label: weight.date,
-    value: weight.weightLb,
+    values: { weight: weight.weightLb },
     detail: `${weight.weightLb.toFixed(1)} lb on ${weight.date}${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
   }));
   const recentNutrition = nutrition.filter((day) => day.calories > 0).slice(-14);
@@ -138,15 +137,12 @@ export default async function DashboardPage({
   const weightRate = weeklyWeightRateLb(dailyWeights);
   const estimatedDailySurplus = weightRate == null ? null : Math.round((weightRate * 3500) / 7);
   const impliedMaintenance = avgCalories == null || estimatedDailySurplus == null ? null : Math.round(avgCalories - estimatedDailySurplus);
-  const recoveryPoints = whoop.map((day) => ({
-    label: yyyyMmDd(day.date),
-    value: day.recoveryScore ?? null,
-    secondary: day.strain ?? null,
-  }));
   const whoopChartPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
-    recovery: day.recoveryScore ?? null,
-    strain: day.strain ?? null,
+    values: {
+      recovery: day.recoveryScore ?? null,
+      strain: day.strain ?? null,
+    },
   }));
 
   const exerciseMap = new Map<
@@ -227,11 +223,6 @@ export default async function DashboardPage({
               <form action={runHevyIncrementalAction}>
                 <button type="submit">Sync Hevy</button>
               </form>
-              <form action={runWhoopSyncAction}>
-                <button className="secondary-dark" type="submit">
-                  Backfill WHOOP
-                </button>
-              </form>
             </div>
           </div>
         </header>
@@ -309,10 +300,7 @@ export default async function DashboardPage({
               {!recommendations.length ? (
                 <div className="empty-state">
                   <strong>No targets yet</strong>
-                  <span>Backfill Hevy, then recalculate to generate exercise-level targets.</span>
-                  <form action={runHevyBackfillAction}>
-                    <button type="submit">Backfill Hevy</button>
-                  </form>
+                  <span>Run the Hevy backfill from Settings, then recalculate to generate exercise-level targets.</span>
                 </div>
               ) : null}
             </div>
@@ -352,13 +340,13 @@ export default async function DashboardPage({
                 {calorieAdherence}/30 calorie days, {proteinAdherence}/30 protein days
               </span>
             </div>
-            <MiniChart
+            <InteractiveChart
+              title="Calories and protein"
               points={nutritionPoints}
-              goal={user.calorieGoal}
-              secondaryGoal={proteinGoal ?? undefined}
-              valueLabel="Calories"
-              secondaryLabel="Protein"
-              yLabel="kcal / grams"
+              series={[
+                { key: "calories", label: "Calories", color: "#ff8a3d", unit: "kcal", goal: user.calorieGoal },
+                { key: "protein", label: "Protein", color: "#7aa7ff", unit: "g", goal: proteinGoal ?? undefined },
+              ]}
             />
           </div>
 
@@ -370,7 +358,15 @@ export default async function DashboardPage({
               </div>
               <span className="metric-chip">Last 7 days / {whoop.length} stored</span>
             </div>
-            <WhoopChart points={whoopChartPoints} />
+            <InteractiveChart
+              title="WHOOP recovery and strain"
+              points={whoopChartPoints}
+              defaultRangeDays={7}
+              series={[
+                { key: "recovery", label: "Recovery", color: "#39d98a", unit: "%", domain: [0, 100] },
+                { key: "strain", label: "Strain", color: "#13a8ff", decimals: 1, domain: [0, 21] },
+              ]}
+            />
           </div>
 
           <div className="feature-panel">
@@ -382,7 +378,11 @@ export default async function DashboardPage({
               <span className="metric-chip">{formatLb(latestWeightKg)}</span>
             </div>
             {weightPoints.length > 1 ? (
-              <MiniChart points={weightPoints} color="#7aa7ff" valueLabel="Bodyweight" yLabel="lb" zeroBaseline={false} />
+              <InteractiveChart
+                title="Bodyweight trend"
+                points={weightPoints}
+                series={[{ key: "weight", label: "Bodyweight", color: "#7aa7ff", unit: "lb", decimals: 1, zeroBaseline: false }]}
+              />
             ) : (
               <div className="empty-state compact">
                 <strong>Historical weight needs import</strong>
@@ -462,16 +462,6 @@ export default async function DashboardPage({
               <form action={runHevyIncrementalAction}>
                 <button className="ghost-button" type="submit">
                   Sync Hevy
-                </button>
-              </form>
-              <form action={runHevyBackfillAction}>
-                <button className="ghost-button" type="submit">
-                  Full Hevy backfill
-                </button>
-              </form>
-              <form action={runWhoopSyncAction}>
-                <button className="ghost-button" type="submit">
-                  WHOOP 180-day backfill
                 </button>
               </form>
             </div>

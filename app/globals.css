@@ -704,67 +704,141 @@ label {
   color: var(--muted);
 }
 
-.chart {
-  width: 100%;
-  height: 260px;
-  color: #ffffff;
-  overflow: visible;
+.interactive-chart-card {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  padding: 12px;
+  background:
+    radial-gradient(circle at 12% 0%, rgba(122, 167, 255, 0.13), transparent 34%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012));
 }
 
-.chart circle {
+.chart-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chart-legend span,
+.chart-tooltip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.chart-legend span::before,
+.chart-tooltip span::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--series-color);
+  box-shadow: 0 0 18px var(--series-color);
+}
+
+.range-toggle {
+  display: inline-flex;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.range-toggle button {
+  min-height: 28px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.range-toggle button.active {
+  color: #081018;
+  background: linear-gradient(135deg, #ffffff, #a9c3ff);
+}
+
+.chart-stage {
+  position: relative;
+}
+
+.interactive-chart {
+  width: 100%;
+  height: 320px;
+  overflow: visible;
   cursor: crosshair;
 }
 
-.whoop-chart {
-  width: 100%;
-  height: 340px;
-  color: #ffffff;
-  overflow: visible;
+.chart-grid-line {
+  stroke: rgba(255, 255, 255, 0.1);
+  stroke-dasharray: 4 8;
 }
 
-.whoop-legend text,
-.x-label,
-.point-label,
-.axis-blue,
-.axis-green,
-.axis-yellow,
-.axis-red {
-  font-weight: 850;
-  letter-spacing: 0;
-}
-
-.whoop-legend text {
-  fill: rgba(244, 247, 251, 0.72);
+.chart-axis-label,
+.chart-x-labels text {
+  fill: rgba(244, 247, 251, 0.52);
   font-size: 12px;
+  font-weight: 800;
 }
 
-.x-label {
-  fill: rgba(244, 247, 251, 0.56);
-  font-size: 12px;
+.goal-line {
+  stroke: rgba(255, 204, 102, 0.8);
+  stroke-width: 2;
+  stroke-dasharray: 7 8;
 }
 
-.point-label {
+.hover-line {
+  stroke: rgba(255, 255, 255, 0.26);
+  stroke-width: 1.5;
+}
+
+.chart-tooltip {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  min-width: 176px;
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 14px;
+  background: rgba(7, 9, 13, 0.86);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(18px);
+  pointer-events: none;
+}
+
+.chart-tooltip b {
   font-size: 13px;
 }
 
-.axis-blue {
-  fill: #13a8ff;
+.chart-tooltip small,
+.chart-empty {
+  color: var(--muted);
   font-size: 12px;
 }
 
-.axis-green {
-  fill: #20f241;
-  font-size: 12px;
+.chart-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
 }
 
-.axis-yellow {
-  fill: #ffe500;
-  font-size: 12px;
-}
-
-.axis-red {
-  fill: #ff1744;
-  font-size: 12px;
+.settings-action-row {
+  margin-top: 12px;
 }
 
 .empty-state {
@@ -950,6 +1024,20 @@ code {
     grid-template-columns: 1fr;
   }
 
+  .chart-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .interactive-chart {
+    height: 260px;
+  }
+
+  .chart-tooltip {
+    left: 12px;
+    right: 12px;
+  }
+
   .macro-strip {
     grid-template-columns: 1fr 1fr;
     justify-content: stretch;
@@ -963,7 +1051,4 @@ code {
     min-width: 100%;
   }
 
-  .whoop-chart {
-    height: 300px;
-  }
 }

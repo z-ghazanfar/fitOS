@@ -1,7 +1,6 @@
 import { AppFrame } from "@/app/components/app-frame";
 import {
   generateRecommendationsAction,
-  runHevyBackfillAction,
   runHevyIncrementalAction,
 } from "@/app/actions";
 import { requireUser } from "@/lib/auth/session";
@@ -122,7 +121,7 @@ export default async function TrainingPage({
             {!recommendations.length ? (
               <div className="empty-state">
                 <strong>No targets yet</strong>
-                <span>Backfill Hevy, then recalculate recommendations.</span>
+                <span>Run the Hevy backfill from Settings, then recalculate recommendations.</span>
               </div>
             ) : null}
           </div>
@@ -137,7 +136,6 @@ export default async function TrainingPage({
           </div>
           <div className="sync-actions vertical">
             <form action={runHevyIncrementalAction}><button type="submit">Sync latest workouts</button></form>
-            <form action={runHevyBackfillAction}><button className="ghost-button" type="submit">Full Hevy backfill</button></form>
           </div>
           <div className="metric-stack">
             <span>Latest workout</span>

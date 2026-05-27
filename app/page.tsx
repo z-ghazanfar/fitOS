@@ -1,10 +1,18 @@
 import { IntegrationProvider } from "@prisma/client";
+import type { CSSProperties } from "react";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart } from "@/app/components/interactive-chart";
 import { AppFrame } from "@/app/components/app-frame";
-import { EmptyState, MetricCard, PageHeader, Panel, ProgressBar, StatusPill } from "@/app/components/ui-primitives";
+import {
+  EmptyState,
+  MetricCard,
+  MetricRing,
+  Panel,
+  SectionHeader,
+  StatusPill,
+} from "@/app/components/ui-primitives";
 import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
 import {
   generateRecommendationsAction,
@@ -24,13 +32,6 @@ function statusClass(value?: number | null) {
   if (value >= 67) return "good";
   if (value >= 34) return "warn";
   return "bad";
-}
-
-function ringStyle(value: number, max: number, color: string) {
-  const degrees = Math.min(Math.max(value / max, 0), 1) * 360;
-  return {
-    background: `conic-gradient(${color} ${degrees}deg, rgba(255,255,255,0.1) ${degrees}deg)`,
-  };
 }
 
 function splitFromTitle(title?: string | null) {
@@ -54,6 +55,15 @@ function trendTone(rate?: number | null) {
   if (rate == null) return "warn";
   if (Math.abs(rate) < 0.25) return "good";
   return rate > 0 ? "warn" : "bad";
+}
+
+function chartHeight(value: number | null | undefined, goal: number) {
+  if (!value || !goal) return 14;
+  return Math.min(Math.max((value / goal) * 100, 10), 96);
+}
+
+function shortDate(date?: Date | null) {
+  return date ? yyyyMmDd(date) : "--";
 }
 
 export default async function DashboardPage({
@@ -108,6 +118,8 @@ export default async function DashboardPage({
       ? Math.round(user.bodyWeightLb * user.proteinGoalPerLb)
       : null;
   const todayNutrition = nutrition.find((day) => yyyyMmDd(day.date) === yyyyMmDd(today));
+  const calorieProgress = ((todayNutrition?.calories ?? 0) / user.calorieGoal) * 100;
+  const proteinProgress = proteinGoal ? ((todayNutrition?.proteinG ?? 0) / proteinGoal) * 100 : 0;
   const calorieAdherence = nutrition.filter(
     (day) => day.calories >= user.calorieGoal * 0.9 && day.calories <= user.calorieGoal * 1.1,
   ).length;
@@ -144,14 +156,16 @@ export default async function DashboardPage({
   const weightRate = weeklyWeightRateLb(dailyWeights);
   const estimatedDailySurplus = weightRate == null ? null : Math.round((weightRate * 3500) / 7);
   const impliedMaintenance = avgCalories == null || estimatedDailySurplus == null ? null : Math.round(avgCalories - estimatedDailySurplus);
+  const avgStrain = average(whoop.slice(-14).map((day) => day.strain ?? 0).filter(Boolean));
+  const avgSleep = average(whoop.slice(-14).map((day) => day.sleepPerformance ?? 0).filter(Boolean));
   const energyNarrative =
     weightRate == null || avgCalories == null
       ? "Track more calorie days and weigh-ins to estimate whether you are cutting, maintaining, or gaining."
       : weightRate > 0.25
-        ? `Gaining at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
+        ? `You are gaining at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
         : weightRate < -0.25
-          ? `Losing at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
-          : `Weight is roughly stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`;
+          ? `You are losing at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
+          : `Your weight is stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`;
   const whoopChartPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
     values: {
@@ -199,181 +213,215 @@ export default async function DashboardPage({
   const topExercises = Array.from(exerciseMap.values())
     .sort((a, b) => b.sessions.size - a.sessions.size)
     .slice(0, 5);
+  const primaryRecommendation = recommendations[0];
 
   return (
     <AppFrame active="overview">
-        <PageHeader
-          eyebrow="Today"
-          title={nextSplit === "Rest" ? "Recovery day protocol" : `${nextSplit} command brief`}
-          description="Calories, protein, recovery, training load, and bodyweight trend combined into one decision layer."
-          variant="overview"
-        >
-          <div className="hero-stack">
-            <div className="command-metric">
-              <span>Energy status</span>
-              <strong>{formatRate(weightRate)}</strong>
-              <small>{energyNarrative}</small>
+      <section className="overview-metrics">
+        <MetricRing
+          label="Calories"
+          value={(todayNutrition?.calories ?? 0).toLocaleString()}
+          goal={user.calorieGoal.toLocaleString()}
+          progress={calorieProgress}
+          accent="primary"
+        />
+        <MetricRing
+          label="Protein"
+          value={`${Math.round(todayNutrition?.proteinG ?? 0)}g`}
+          goal={proteinGoal ? `${proteinGoal}g` : "--"}
+          progress={proteinProgress}
+          accent="secondary"
+        />
+        <MetricCard
+          label="WHOOP Recovery"
+          value={latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}
+          helper={latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms HRV / ${latestWhoop.restingHeartRate ?? "--"} RHR` : "Run WHOOP backfill"}
+          tone={statusClass(latestWhoop?.recoveryScore) as "neutral" | "good" | "warn" | "bad"}
+        />
+        <MetricCard
+          label="Current Weight"
+          value={formatLb(latestWeightKg)}
+          helper={`${formatRate(weightRate)} trend`}
+          tone="blue"
+        />
+      </section>
+
+      {params.notice ? <div className="toast success" role="status" aria-live="polite">{params.notice}</div> : null}
+      {params.error ? <div className="toast error-toast" role="alert">{params.error}</div> : null}
+
+      <section className="dashboard-grid">
+        <section className="glass-card training-visual">
+          <div className="training-visual-content">
+            <div className="training-visual-title">
+              <span className="session-badge">Recommended Session</span>
+              <h2>{nextSplit === "Rest" ? "Recovery Day Protocol" : `${nextSplit}: Hypertrophy Focus`}</h2>
             </div>
-            <div className="readiness-strip">
-              <div className="readiness-ring">
-                <span className="ring" style={ringStyle(latestWhoop?.sleepPerformance ?? 0, 100, "#8fd3ff")} />
-                <div><b>Sleep</b><small>{latestWhoop?.sleepPerformance ? `${Math.round(latestWhoop.sleepPerformance)}%` : "--"}</small></div>
+            <div className="training-visual-bottom">
+              <div>
+                <p className="eyebrow">Primary Lift</p>
+                <div className="primary-lift-grid">
+                  <div>
+                    <strong>{primaryRecommendation?.exerciseTitle ?? topExercises[0]?.title ?? "No target generated"}</strong>
+                    <span>
+                      {primaryRecommendation
+                        ? `${primaryRecommendation.targetSets} sets x ${primaryRecommendation.targetRepsMin}-${primaryRecommendation.targetRepsMax} reps`
+                        : "Backfill Hevy, then calculate targets"}
+                    </span>
+                  </div>
+                  <div className="target-load">
+                    <b>{primaryRecommendation?.targetWeightKg ? formatLiftLb(primaryRecommendation.targetWeightKg) : "--"}</b>
+                    <small>Target load</small>
+                  </div>
+                </div>
+                <p className="quote-callout">
+                  {latestWhoop?.recoveryScore && latestWhoop.recoveryScore >= 67
+                    ? `Recovery is ${Math.round(latestWhoop.recoveryScore)}%. Today is a strong window to push progressive overload.`
+                    : latestWhoop?.recoveryScore
+                      ? `Recovery is ${Math.round(latestWhoop.recoveryScore)}%. Keep the session precise and watch fatigue.`
+                      : "Connect WHOOP to blend readiness with your next training target."}
+                </p>
               </div>
-              <div className="readiness-ring">
-                <span className="ring" style={ringStyle(latestWhoop?.recoveryScore ?? 0, 100, "#43e68f")} />
-                <div><b>Recovery</b><small>{latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}</small></div>
+              <div>
+                <p className="eyebrow">Recent Hevy Activity</p>
+                <div className="table-list">
+                  {recentWorkouts.slice(0, 3).map((workout) => (
+                    <div className="compact-row" key={workout.id}>
+                      <strong>{workout.title}</strong>
+                      <span>{shortDate(workout.startTime)}</span>
+                    </div>
+                  ))}
+                  {!recentWorkouts.length ? <p className="muted">No workouts synced yet.</p> : null}
+                </div>
               </div>
             </div>
           </div>
-        </PageHeader>
-
-        {params.notice ? <div className="toast success">{params.notice}</div> : null}
-        {params.error ? <div className="toast error-toast">{params.error}</div> : null}
-
-        <section className="metric-grid">
-          <MetricCard label="Calories" value={(todayNutrition?.calories ?? 0).toLocaleString()} helper={`${user.calorieGoal.toLocaleString()} kcal target`} tone="orange">
-            <ProgressBar tone="orange" value={((todayNutrition?.calories ?? 0) / user.calorieGoal) * 100} />
-          </MetricCard>
-          <MetricCard label="Protein" value={`${Math.round(todayNutrition?.proteinG ?? 0)}g`} helper={proteinGoal ? `${proteinGoal}g target` : "Add weight to calculate target"} tone="blue">
-            <ProgressBar tone="blue" value={proteinGoal ? ((todayNutrition?.proteinG ?? 0) / proteinGoal) * 100 : 0} />
-          </MetricCard>
-          <MetricCard label="Weight" value={formatLb(latestWeightKg)} helper={weights.length ? `${dailyWeights.length} days, ${weights.length} samples` : "Apple Health sync ready"} tone="blue" />
-          <MetricCard label="Recovery" value={latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"} helper={latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms HRV${latestWhoop?.restingHeartRate ? ` / ${latestWhoop.restingHeartRate} RHR` : ""}` : "Run WHOOP backfill"} tone={statusClass(latestWhoop?.recoveryScore) as "neutral" | "good" | "warn" | "bad"} />
         </section>
 
-        <section className="content-grid">
-          <Panel eyebrow="Next workout" title={nextSplit} className="training-panel" meta={
-              <form action={generateRecommendationsAction}>
-                <button className="ghost-button" type="submit">Recalculate</button>
-              </form>
-            }>
-            <div className="target-list">
-              {recommendations.slice(0, 6).map((rec) => (
-                <article className="target-card" key={rec.id}>
-                  <div>
-                    <strong>{rec.exerciseTitle}</strong>
-                    <span>{rec.rationale}</span>
-                  </div>
-                  <div className="target-prescription">
-                    <b>{rec.targetWeightKg ? formatLiftLb(rec.targetWeightKg) : "Bodyweight"}</b>
-                    <small>
-                      {rec.targetSets} x {rec.targetRepsMin}-{rec.targetRepsMax}
-                    </small>
-                  </div>
-                </article>
-              ))}
-              {!recommendations.length ? (
-                <EmptyState title="No targets yet" detail="Run the Hevy backfill from Settings, then recalculate to generate exercise-level targets." />
-              ) : null}
+        <Panel
+          eyebrow="Analytics"
+          title="Weight vs. Calories"
+          className="span-4"
+          meta={<StatusPill tone={trendTone(weightRate) as "good" | "warn" | "bad"}>{formatRate(weightRate)}</StatusPill>}
+        >
+          <div className="maintenance-card">
+            <span>Inferred Metric</span>
+            <strong>{impliedMaintenance ? impliedMaintenance.toLocaleString() : "--"} kcal</strong>
+            <small>Estimated maintenance</small>
+          </div>
+          <p className="muted">{energyNarrative}</p>
+          <div className="table-list">
+            <div className="compact-row">
+              <span>Avg Daily Strain</span>
+              <b>{avgStrain ? avgStrain.toFixed(1) : "--"}</b>
             </div>
-          </Panel>
-
-          <Panel eyebrow="Exercise progress" title="Most trained lifts" meta={<StatusPill tone="orange">{Math.round(weeklyVolumeLb).toLocaleString()} lb this week</StatusPill>}>
-            <div className="exercise-list">
-              {topExercises.map((exercise) => (
-                <div className="exercise-row" key={exercise.title}>
-                  <div>
-                    <strong>{exercise.title}</strong>
-                    <span>
-                      {exercise.sessions.size} sessions / last: {exercise.latestSets} sets, {exercise.latestReps} reps
-                    </span>
-                  </div>
-                  <b>{exercise.bestOneRm ? `${formatLiftLb(exercise.bestOneRm)} e1RM` : formatLiftLb(exercise.lastWeight)}</b>
-                </div>
-              ))}
-              {!topExercises.length ? <p className="muted">No Hevy set data yet.</p> : null}
+            <div className="compact-row">
+              <span>Avg Sleep Performance</span>
+              <b className="secondary-text">{avgSleep ? `${Math.round(avgSleep)}%` : "--"}</b>
             </div>
-          </Panel>
+          </div>
+        </Panel>
 
-          <Panel eyebrow="Nutrition" title="Calories and protein" className="wide" meta={<StatusPill>{calorieAdherence}/30 calorie days, {proteinAdherence}/30 protein days</StatusPill>}>
-            <InteractiveChart
-              title="Calories and protein"
-              points={nutritionPoints}
-              series={[
-                { key: "calories", label: "Calories", color: "#ff8a3d", unit: "kcal", goal: user.calorieGoal },
-                { key: "protein", label: "Protein", color: "#7aa7ff", unit: "g", goal: proteinGoal ?? undefined },
-              ]}
-            />
-          </Panel>
+        <Panel eyebrow="WHOOP Dynamics" title="Recovery vs Strain" className="span-4">
+          <InteractiveChart
+            title="WHOOP recovery and strain"
+            points={whoopChartPoints}
+            defaultRangeDays={7}
+            series={[
+              { key: "recovery", label: "Recovery", color: "#4edea3", unit: "%", domain: [0, 100] },
+              { key: "strain", label: "Strain", color: "#b4c5ff", decimals: 1, domain: [0, 21] },
+            ]}
+          />
+        </Panel>
 
-          <Panel eyebrow="WHOOP" title="Recovery and strain" className="wide" meta={<StatusPill>{whoop.length} stored</StatusPill>}>
-            <InteractiveChart
-              title="WHOOP recovery and strain"
-              points={whoopChartPoints}
-              defaultRangeDays={7}
-              series={[
-                { key: "recovery", label: "Recovery", color: "#39d98a", unit: "%", domain: [0, 100] },
-                { key: "strain", label: "Strain", color: "#13a8ff", decimals: 1, domain: [0, 21] },
-              ]}
-            />
-          </Panel>
-
-          <Panel eyebrow="Bodyweight" title="Weight trend" meta={<StatusPill tone="blue">{formatLb(latestWeightKg)}</StatusPill>}>
-            {weightPoints.length > 1 ? (
-              <InteractiveChart
-                title="Bodyweight trend"
-                points={weightPoints}
-                series={[{ key: "weight", label: "Bodyweight", color: "#7aa7ff", unit: "lb", decimals: 1, zeroBaseline: false }]}
+        <Panel
+          eyebrow="Nutrition Density"
+          title="Daily Intake Log"
+          className="span-4"
+          meta={<StatusPill>{calorieAdherence}/30 kcal, {proteinAdherence}/30 protein</StatusPill>}
+        >
+          <div className="mini-chart-bars" aria-label="30 day calorie and protein density">
+            {nutritionPoints.slice(-12).map((point, index) => (
+              <span
+                className={index === 11 ? "active" : ""}
+                key={point.label}
+                style={
+                  {
+                    height: `${chartHeight(point.values.calories, user.calorieGoal)}%`,
+                    "--protein-height": `${chartHeight(point.values.protein, proteinGoal ?? 1)}%`,
+                  } as CSSProperties
+                }
               />
-            ) : (
-              <EmptyState title="Historical weight needs import" detail="WHOOP only exposes the current body measurement. Import Apple Health or Renpho history in Settings." />
-            )}
-          </Panel>
+            ))}
+          </div>
+          <div className="compact-row">
+            <span>MTD Avg</span>
+            <b>{avgCalories ? `${Math.round(avgCalories).toLocaleString()} kcal` : "--"}</b>
+          </div>
+        </Panel>
 
-          <Panel eyebrow="Energy balance" title="Weight vs calories" meta={<StatusPill tone={trendTone(weightRate) as "good" | "warn" | "bad"}>{formatRate(weightRate)}</StatusPill>}>
-            <div className="insight-grid">
-              <div>
-                <span>Avg calories</span>
-                <strong>{avgCalories ? Math.round(avgCalories).toLocaleString() : "--"}</strong>
-                <small>logged days, last 14</small>
-              </div>
-              <div>
-                <span>Implied maintenance</span>
-                <strong>{impliedMaintenance ? impliedMaintenance.toLocaleString() : "--"}</strong>
-                <small>based on weight rate</small>
-              </div>
-            </div>
-            <p className="muted insight-copy">
-              {weightRate == null || avgCalories == null
-                ? "Track more calorie days and weigh-ins to estimate whether you are cutting, maintaining, or gaining."
-                : weightRate > 0.25
-                  ? `You are gaining while averaging about ${Math.round(avgCalories).toLocaleString()} kcal/day.`
-                  : weightRate < -0.25
-                    ? `You are losing while averaging about ${Math.round(avgCalories).toLocaleString()} kcal/day.`
-                    : `Your weight is roughly stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`}
-            </p>
-          </Panel>
+        <Panel eyebrow="Mass Trend" title="7-Day Moving Avg" className="span-4" meta={<StatusPill tone="blue">{formatLb(latestWeightKg)}</StatusPill>}>
+          {weightPoints.length > 1 ? (
+            <InteractiveChart
+              title="Bodyweight trend"
+              points={weightPoints}
+              series={[{ key: "weight", label: "Bodyweight", color: "#b4c5ff", unit: "lb", decimals: 1, zeroBaseline: false }]}
+            />
+          ) : (
+            <EmptyState title="Historical weight needs import" detail="Import Apple Health or Renpho history in Settings." />
+          )}
+        </Panel>
 
-          <Panel eyebrow="Recent sessions" title="Hevy workouts" meta={<StatusPill>{latestWorkout ? yyyyMmDd(latestWorkout.startTime) : "None"}</StatusPill>}>
-            <div className="session-list">
-              {recentWorkouts.map((workout) => (
-                <div className="session-row" key={workout.id}>
-                  <div>
-                    <strong>{workout.title}</strong>
-                    <span>{yyyyMmDd(workout.startTime)}</span>
-                  </div>
-                  <b>{workout.endTime ? `${Math.round((+workout.endTime - +workout.startTime) / 60000)} min` : "--"}</b>
+        <Panel
+          className="span-8"
+          title="Active Progressive Targets"
+          meta={
+            <form action={generateRecommendationsAction}>
+              <button className="ghost-button" type="submit">Recalculate</button>
+            </form>
+          }
+        >
+          <SectionHeader eyebrow="Next workout" title={nextSplit} />
+          <div className="target-list">
+            {recommendations.slice(0, 5).map((rec) => (
+              <article className="target-card" key={rec.id}>
+                <div>
+                  <strong>{rec.exerciseTitle}</strong>
+                  <span>{rec.rationale}</span>
                 </div>
-              ))}
-              {!recentWorkouts.length ? <p className="muted">No workouts synced yet.</p> : null}
-            </div>
-          </Panel>
+                <div className="target-prescription">
+                  <b>{rec.targetWeightKg ? formatLiftLb(rec.targetWeightKg) : "Bodyweight"}</b>
+                  <small>
+                    {rec.targetSets} x {rec.targetRepsMin}-{rec.targetRepsMax}
+                  </small>
+                </div>
+              </article>
+            ))}
+            {!recommendations.length ? (
+              <EmptyState title="No targets yet" detail="Run the Hevy backfill from Settings, then recalculate exercise-level targets." />
+            ) : null}
+          </div>
+        </Panel>
 
-          <Panel eyebrow="Connections" title="Sync health">
-            <div className="connection-list">
-              <span className={`connection-pill ${connected.has(IntegrationProvider.WHOOP) ? "on" : ""}`}>WHOOP</span>
-              <span className={`connection-pill ${connected.has(IntegrationProvider.HEVY) ? "on" : ""}`}>Hevy</span>
-              <span className="connection-pill on">GPT Action</span>
-            </div>
-            <div className="sync-actions">
-              <form action={runHevyIncrementalAction}>
-                <button className="ghost-button" type="submit">
-                  Sync Hevy
-                </button>
-              </form>
-            </div>
-          </Panel>
-        </section>
+        <Panel
+          eyebrow="Connections"
+          title="Sync Health"
+          className="span-4"
+          meta={<StatusPill>{latestWorkout ? yyyyMmDd(latestWorkout.startTime) : "No sessions"}</StatusPill>}
+        >
+          <div className="connection-list">
+            <span className={`connection-pill ${connected.has(IntegrationProvider.WHOOP) ? "on" : ""}`}>WHOOP</span>
+            <span className={`connection-pill ${connected.has(IntegrationProvider.HEVY) ? "on" : ""}`}>Hevy</span>
+            <span className="connection-pill on">GPT Action</span>
+          </div>
+          <div className="sync-actions">
+            <form action={runHevyIncrementalAction}>
+              <button className="ghost-button" type="submit">
+                Sync Hevy
+              </button>
+            </form>
+          </div>
+        </Panel>
+      </section>
     </AppFrame>
   );
 }

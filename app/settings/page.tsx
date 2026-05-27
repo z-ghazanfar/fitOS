@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { IntegrationProvider } from "@prisma/client";
 import { requireUser } from "@/lib/auth/session";
+import { prisma } from "@/lib/prisma";
 import {
   importNutritionCsvAction,
   importWeightCsvAction,
@@ -8,7 +10,7 @@ import {
   saveHevyKeyAction,
 } from "@/app/actions";
 import { AppFrame } from "@/app/components/app-frame";
-import { PageHeader, Panel } from "@/app/components/ui-primitives";
+import { CommandHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
 
 function actionSchema(baseUrl: string) {
   const actionBaseUrl = baseUrl.startsWith("https://")
@@ -264,82 +266,151 @@ function actionSchema(baseUrl: string) {
 }
 
 export default async function SettingsPage() {
-  await requireUser();
+  const user = await requireUser();
   const baseUrl = process.env.APP_BASE_URL ?? "http://localhost:3000";
   const isPublicHttps = baseUrl.startsWith("https://");
+  const [integrations, syncStates] = await Promise.all([
+    prisma.integrationToken.findMany({ where: { userId: user.id } }),
+    prisma.syncState.findMany({ where: { userId: user.id } }),
+  ]);
+  const connected = new Set(integrations.map((integration) => integration.provider));
+  const syncByProvider = new Map(syncStates.map((state) => [state.provider, state]));
 
   return (
     <AppFrame active="settings">
-      <PageHeader
-        eyebrow="FitOS"
-        title="Control center"
-        description="Connect sources, manage backfills, copy the GPT Action schema, and keep the operating system fed with clean data."
-      >
+      <CommandHeader eyebrow="FitOS" title="Command Center">
         <Link className="button secondary" href="/">
           Overview
         </Link>
-      </PageHeader>
+      </CommandHeader>
 
       <section className="settings-grid">
-        <Panel title="WHOOP" className="settings-panel">
-          <p className="muted">Connect with OAuth once WHOOP env vars are configured.</p>
-          <Link className="button" href="/api/whoop/connect">
-            Connect WHOOP
-          </Link>
-        </Panel>
+        <Panel title="Integration Status" className="settings-panel span-8" meta={<StatusPill>Data pipelines</StatusPill>}>
+          <div className="two-col">
+            <article className="integration-card">
+              <header>
+                <span className="integration-icon material-symbols-outlined" aria-hidden="true">bolt</span>
+                <div>
+                  <strong>WHOOP</strong>
+                  <p className={connected.has(IntegrationProvider.WHOOP) ? "secondary-text" : "muted"}>
+                    {connected.has(IntegrationProvider.WHOOP) ? "Connected" : "OAuth required"}
+                  </p>
+                </div>
+              </header>
+              <p>Syncs strain, recovery, sleep, HRV, RHR, and body measurements.</p>
+              <div className="compact-row">
+                <span>Last sync</span>
+                <b>{syncByProvider.get(IntegrationProvider.WHOOP)?.lastSyncedAt?.toLocaleString("en-US") ?? "Not synced"}</b>
+              </div>
+              <Link className="button secondary" href="/api/whoop/connect">Connect WHOOP</Link>
+            </article>
 
-        <Panel title="Hevy" className="form-stack settings-panel">
-          <form className="form-stack" action={saveHevyKeyAction}>
-            <label>
-              Hevy Pro API key
-              <input name="apiKey" type="password" placeholder="Paste API key" required />
-            </label>
-            <button type="submit">Save encrypted key</button>
-          </form>
-          <form action={runHevyBackfillAction}>
-            <button className="secondary" type="submit">Full Hevy backfill</button>
-          </form>
-        </Panel>
+            <article className="integration-card">
+              <header>
+                <span className="integration-icon material-symbols-outlined" aria-hidden="true">fitness_center</span>
+                <div>
+                  <strong>Hevy</strong>
+                  <p className={connected.has(IntegrationProvider.HEVY) ? "secondary-text" : "primary-text"}>
+                    {connected.has(IntegrationProvider.HEVY) ? "Connected" : "API required"}
+                  </p>
+                </div>
+              </header>
+              <form className="form-stack" action={saveHevyKeyAction}>
+                <label>
+                  API key
+                  <input name="apiKey" type="password" placeholder="hv_..." required />
+                </label>
+                <button type="submit">Update Key</button>
+              </form>
+            </article>
+          </div>
 
-        <Panel title="Custom GPT Action" className="settings-panel wide">
-          <p className="muted">
-            ChatGPT cannot call <code>localhost</code>. Expose this app through a public HTTPS URL, set{" "}
-            <code>APP_BASE_URL</code> to that URL, restart the app, then paste the schema below into your private GPT.
-          </p>
-          {!isPublicHttps ? (
-            <div className="toast error-toast">
-              Current APP_BASE_URL is <code>{baseUrl}</code>. The schema below uses a placeholder server until you set a
-              public HTTPS URL.
+          <article className="integration-card">
+            <header>
+              <span className="integration-icon material-symbols-outlined danger-text" aria-hidden="true">favorite</span>
+              <div>
+                <strong>Apple Health / Renpho Weight</strong>
+                <p className="muted">CSV and iOS Shortcut bridge</p>
+              </div>
+            </header>
+            <p>
+              WHOOP exposes current body measurement only. Use CSV imports or the Apple Health shortcut endpoint to keep
+              bodyweight trend data current.
+            </p>
+            <div className="table-list">
+              <code>POST {baseUrl}/api/actions/weight/log</code>
+              <code>{'{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}'}</code>
+              <code>{'{"entries":[{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}]}'}</code>
             </div>
-          ) : null}
-          <p className="muted">
-            In the GPT Action authentication settings, choose <strong>API Key</strong>, auth type{" "}
-            <strong>Custom</strong>, header name <code>x-action-secret</code>, and value{" "}
-            <code>GPT_ACTION_SECRET</code>.
-          </p>
-          <pre className="openapi">{actionSchema(baseUrl)}</pre>
-          <div className="table-list">
+          </article>
+        </Panel>
+
+        <aside className="span-4 settings-panel">
+          <Panel title="App Identity" className="settings-panel">
+            <label>
+              Public HTTPS URL
+              <div className="code-block">{baseUrl}</div>
+            </label>
+            <label>
+              Action auth header
+              <div className="code-block">x-action-secret</div>
+            </label>
+            {!isPublicHttps ? (
+              <div className="toast error-toast" role="alert">
+                Current APP_BASE_URL is <code>{baseUrl}</code>. The schema uses a placeholder server until you set a public HTTPS URL.
+              </div>
+            ) : null}
+          </Panel>
+
+          <Panel title="GPT Action Config" className="settings-panel">
+            <p className="muted">
+              Copy this OpenAPI schema into your private GPT. Use API Key authentication with header <code>x-action-secret</code>.
+            </p>
+            <pre className="openapi">{actionSchema(baseUrl)}</pre>
             <code>Privacy policy URL: {isPublicHttps ? `${baseUrl}/privacy` : "https://your-domain.example/privacy"}</code>
+          </Panel>
+        </aside>
+
+        <Panel title="Data Pipeline Actions" className="span-8 settings-panel">
+          <div className="four-col">
+            <form action={runHevyBackfillAction}>
+              <button className="pipeline-card" type="submit">
+                <span className="material-symbols-outlined" aria-hidden="true">history</span>
+                Full Hevy Backfill
+              </button>
+            </form>
+            <form action={runWhoopSyncAction}>
+              <button className="pipeline-card" type="submit">
+                <span className="material-symbols-outlined" aria-hidden="true">update</span>
+                WHOOP Backfill
+              </button>
+            </form>
+            <a className="pipeline-card" href="#nutrition-import">
+              <span className="material-symbols-outlined" aria-hidden="true">upload_file</span>
+              Import Nutrition CSV
+            </a>
+            <a className="pipeline-card" href="#weight-import">
+              <span className="material-symbols-outlined" aria-hidden="true">scale</span>
+              Import Weight CSV
+            </a>
           </div>
         </Panel>
 
-        <Panel title="Scheduled jobs" className="settings-panel">
-          <p className="muted">
-            Configure your host scheduler to call these authenticated routes or use the dashboard buttons:
-          </p>
+        <Panel title="Scheduled Jobs" className="span-4 settings-panel">
+          <p className="muted">Configure your host scheduler to call authenticated sync routes or use the dashboard buttons.</p>
           <div className="table-list">
             <code>POST /api/sync/whoop/daily</code>
             <code>POST /api/sync/hevy/events</code>
             <code>POST /api/recommendations/generate</code>
           </div>
-          <form action={runWhoopSyncAction} className="settings-action-row">
-            <button type="submit">Backfill WHOOP now</button>
-          </form>
         </Panel>
 
-        <form className="panel-card form-stack settings-panel" action={importNutritionCsvAction} encType="multipart/form-data">
+        <form id="nutrition-import" className="panel-card form-stack settings-panel span-6" action={importNutritionCsvAction} encType="multipart/form-data">
           <div className="section-title">
-            <h2>Nutrition history</h2>
+            <div>
+              <p className="eyebrow">CSV Import</p>
+              <h2>Nutrition history</h2>
+            </div>
           </div>
           <p className="muted">
             Upload a CSV with at least <code>date</code>, <code>calories</code>, and <code>protein</code>. Optional columns:
@@ -353,15 +424,17 @@ export default async function SettingsPage() {
             CSV rows
             <textarea name="csv" placeholder={"date,meal,calories,protein,carbs,fat\n2026-05-20,Daily total,3000,170,350,80"} />
           </label>
-          <button type="submit">Import nutrition history</button>
+          <button type="submit">Import Nutrition History</button>
         </form>
 
-        <form className="panel-card form-stack settings-panel" action={importWeightCsvAction} encType="multipart/form-data">
+        <form id="weight-import" className="panel-card form-stack settings-panel span-6" action={importWeightCsvAction} encType="multipart/form-data">
           <div className="section-title">
-            <h2>Weight history</h2>
+            <div>
+              <p className="eyebrow">CSV Import</p>
+              <h2>Weight history</h2>
+            </div>
           </div>
           <p className="muted">
-            WHOOP exposes current body measurement only, so scheduled WHOOP sync will not create weight trend points.
             Paste Apple Health or Renpho history as CSV to backfill the trend chart.
           </p>
           <label>
@@ -382,21 +455,8 @@ export default async function SettingsPage() {
               placeholder={"Date, Time, Weight(lb),BMI\n5/26/26,12:17:53 PM,193.4,24.2\n\ndate,weight\n2026-05-20,178.4"}
             />
           </label>
-          <button type="submit">Import weight history</button>
+          <button type="submit">Import Weight History</button>
         </form>
-
-        <Panel title="Apple Health shortcut" className="settings-panel">
-          <p className="muted">
-            For automatic weight sync, create an iOS Shortcut that finds Weight samples in Apple Health and POSTs them
-            here whenever a measurement exists. Use this endpoint with header <code>x-health-sync-secret</code> set to{" "}
-            <code>APPLE_HEALTH_SYNC_SECRET</code>.
-          </p>
-          <div className="table-list">
-            <code>POST {baseUrl}/api/actions/weight/log</code>
-            <code>{'{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}'}</code>
-            <code>{'{"entries":[{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}]}'}</code>
-          </div>
-        </Panel>
       </section>
     </AppFrame>
   );

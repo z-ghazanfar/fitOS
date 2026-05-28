@@ -1,7 +1,6 @@
-import { IntegrationProvider } from "@prisma/client";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { addUtcDays, displayDate, displayDateTime, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
 import { AppFrame } from "@/app/components/app-frame";
 import {
@@ -13,11 +12,8 @@ import {
   StatusPill,
 } from "@/app/components/ui-primitives";
 import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
-import {
-  generateRecommendationsAction,
-  runHevyIncrementalAction,
-} from "@/app/actions";
-import { nextTrainingSplitForDate, splitFromWorkoutTitle } from "@/lib/training-split";
+import { generateRecommendationsAction } from "@/app/actions";
+import { nextTrainingSplitAfterWorkoutTitle, splitFromWorkoutTitle } from "@/lib/training-split";
 
 function formatLb(kg?: number | null) {
   return kg ? `${kgToLb(kg).toFixed(1)} lb` : "--";
@@ -51,7 +47,7 @@ function trendTone(rate?: number | null) {
 }
 
 function shortDate(date?: Date | null) {
-  return date ? yyyyMmDd(date) : "--";
+  return date ? displayDate(date) : "--";
 }
 
 export default async function DashboardPage({
@@ -64,9 +60,8 @@ export default async function DashboardPage({
   const today = startOfUtcDay(new Date());
   const monthStart = addUtcDays(today, -29);
   const trainingStart = addUtcDays(today, -89);
-  const plannedSplit = nextTrainingSplitForDate(new Date());
 
-  const [nutrition, weights, whoop, workouts, sets, recommendations, integrations] = await Promise.all([
+  const [nutrition, weights, whoop, workouts, sets, recommendations] = await Promise.all([
     prisma.dailyNutrition.findMany({
       where: { userId: user.id, date: { gte: monthStart } },
       orderBy: { date: "asc" },
@@ -82,23 +77,19 @@ export default async function DashboardPage({
     prisma.hevyWorkout.findMany({
       where: { userId: user.id },
       orderBy: { startTime: "desc" },
-      take: 8,
+      take: 12,
     }),
     prisma.hevyExerciseSet.findMany({
       where: { userId: user.id, performedAt: { gte: trainingStart } },
       orderBy: { performedAt: "desc" },
       take: 400,
     }),
-    prisma.exerciseRecommendation.findMany({
-      where: { userId: user.id, status: "active", splitDay: plannedSplit },
-      orderBy: { createdAt: "desc" },
-      take: 10,
-    }),
-    prisma.integrationToken.findMany({ where: { userId: user.id } }),
+    prisma.exerciseRecommendation.findMany({ where: { userId: user.id, status: "active" }, orderBy: { createdAt: "desc" }, take: 60 }),
   ]);
 
-  const connected = new Set(integrations.map((integration) => integration.provider));
   const dailyWeights = dailyWeightPoints(weights);
+  const latestWorkout = workouts[0];
+  const nextSplit = nextTrainingSplitAfterWorkoutTitle(latestWorkout?.title);
   const latestWhoopWeight = [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
   const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? latestWhoopWeight;
   const proteinGoal = latestWeightKg
@@ -116,19 +107,19 @@ export default async function DashboardPage({
     ? nutrition.filter((day) => day.proteinG >= proteinGoal).length
     : 0;
   const latestWhoop = [...whoop].reverse().find((day) => day.recoveryScore || day.strain || day.sleepPerformance);
-  const nextSplit = plannedSplit;
   const weeklyVolumeLb = sets
     .filter((set) => set.performedAt >= addUtcDays(today, -6))
     .reduce((sum, set) => sum + kgToLb(set.volumeKg ?? 0), 0);
   const recentWorkouts = workouts.slice(0, 4);
-  const latestWorkout = workouts[0];
-
   const nutritionByDate = new Map(nutrition.map((day) => [yyyyMmDd(day.date), day]));
   const nutritionPoints = Array.from({ length: 30 }, (_, index) => {
     const date = addUtcDays(monthStart, index);
     const record = nutritionByDate.get(yyyyMmDd(date));
     return {
       label: yyyyMmDd(date),
+      detail: record
+        ? `${displayDate(date, { includeYear: true })}: ${record.calories.toLocaleString()} kcal, ${Math.round(record.proteinG)}g protein, ${Math.round(record.carbsG)}g carbs, ${Math.round(record.fatG)}g fat`
+        : undefined,
       values: {
         calories: record?.calories ?? null,
         protein: record?.proteinG ?? null,
@@ -138,7 +129,7 @@ export default async function DashboardPage({
   const weightPoints = dailyWeights.map((weight) => ({
     label: weight.date,
     values: { weight: weight.weightLb },
-    detail: `${weight.weightLb.toFixed(1)} lb on ${weight.date}${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
+    detail: `${displayDateTime(weight.measuredAt, { includeYear: true })}: ${weight.weightLb.toFixed(1)} lb${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
   }));
   const recentNutrition = nutrition.filter((day) => day.calories > 0).slice(-14);
   const avgCalories = average(recentNutrition.map((day) => day.calories));
@@ -157,6 +148,7 @@ export default async function DashboardPage({
           : `Your weight is stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`;
   const whoopChartPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
+    detail: `${displayDate(day.date, { includeYear: true })}: ${day.recoveryScore == null ? "--" : `${Math.round(day.recoveryScore)}% recovery`}, ${day.strain == null ? "--" : `${day.strain.toFixed(1)} strain`}`,
     values: {
       recovery: day.recoveryScore ?? null,
       strain: day.strain ?? null,
@@ -209,12 +201,21 @@ export default async function DashboardPage({
     exerciseOrder.set(templateKey, Math.min(exerciseOrder.get(templateKey) ?? Number.MAX_SAFE_INTEGER, set.exerciseIndex));
     exerciseOrder.set(set.exerciseTitle, Math.min(exerciseOrder.get(set.exerciseTitle) ?? Number.MAX_SAFE_INTEGER, set.exerciseIndex));
   }
-  const orderedRecommendations = [...recommendations].sort((a, b) => {
-    const aOrder = exerciseOrder.get(a.exerciseTemplateId ?? a.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
-    const bOrder = exerciseOrder.get(b.exerciseTemplateId ?? b.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
-    return aOrder - bOrder || a.exerciseTitle.localeCompare(b.exerciseTitle);
-  });
-  const primaryRecommendation = orderedRecommendations[0];
+  const orderedRecommendations = [...recommendations]
+    .filter((rec) => rec.splitDay === nextSplit)
+    .sort((a, b) => {
+      const aOrder = exerciseOrder.get(a.exerciseTemplateId ?? a.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
+      const bOrder = exerciseOrder.get(b.exerciseTemplateId ?? b.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder || b.createdAt.getTime() - a.createdAt.getTime() || a.exerciseTitle.localeCompare(b.exerciseTitle);
+    });
+  const dedupedRecommendations = Array.from(
+    orderedRecommendations.reduce((map, rec) => {
+      const key = rec.exerciseTitle.toLowerCase().trim();
+      if (!map.has(key)) map.set(key, rec);
+      return map;
+    }, new Map<string, (typeof orderedRecommendations)[number]>()),
+  ).map(([, rec]) => rec);
+  const primaryRecommendation = dedupedRecommendations[0];
 
   return (
     <AppFrame active="overview">
@@ -236,7 +237,7 @@ export default async function DashboardPage({
         <MetricCard
           label="WHOOP Recovery"
           value={latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}
-          helper={latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms HRV / ${latestWhoop.restingHeartRate ?? "--"} RHR` : "Run WHOOP backfill"}
+          helper={latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms HRV / ${latestWhoop.restingHeartRate ?? "--"} RHR` : "Use Sync Status for WHOOP"}
           tone={statusClass(latestWhoop?.recoveryScore) as "neutral" | "good" | "warn" | "bad"}
         />
         <MetricCard
@@ -266,7 +267,7 @@ export default async function DashboardPage({
                     <span>
                       {primaryRecommendation
                         ? `${primaryRecommendation.targetSets} sets x ${primaryRecommendation.targetRepsMin}-${primaryRecommendation.targetRepsMax} reps`
-                        : "Backfill Hevy, then calculate targets"}
+                        : "Use Sync Status, then calculate targets"}
                     </span>
                   </div>
                   <div className="target-load">
@@ -352,10 +353,10 @@ export default async function DashboardPage({
             <InteractiveChart
               title="Bodyweight trend"
               points={weightPoints}
-              series={[{ key: "weight", label: "Bodyweight", color: "#b4c5ff", unit: "lb", decimals: 1, zeroBaseline: false }]}
+              series={[{ key: "weight", label: "Bodyweight", color: "#b4c5ff", unit: "lb", decimals: 1, zeroBaseline: false, yAxisStep: 2, yAxisDecimals: 0 }]}
             />
           ) : (
-            <EmptyState title="Historical weight needs import" detail="Import Apple Health or Renpho history in Settings." />
+            <EmptyState title="Historical weight needs import" detail="Import Apple Health history in Settings." />
           )}
         </Panel>
 
@@ -370,7 +371,7 @@ export default async function DashboardPage({
         >
           <SectionHeader eyebrow="Next workout" title={nextSplit} />
           <div className="target-list">
-            {orderedRecommendations.slice(0, 5).map((rec) => (
+            {dedupedRecommendations.slice(0, 5).map((rec) => (
               <article className="target-card" key={rec.id}>
                 <div>
                   <strong>{rec.exerciseTitle}</strong>
@@ -384,29 +385,9 @@ export default async function DashboardPage({
                 </div>
               </article>
             ))}
-            {!recommendations.length ? (
-              <EmptyState title="No targets yet" detail="Run the Hevy backfill from Settings, then recalculate exercise-level targets." />
+            {!dedupedRecommendations.length ? (
+              <EmptyState title="No targets yet" detail="Use the sidebar sync button, then recalculate exercise-level targets." />
             ) : null}
-          </div>
-        </Panel>
-
-        <Panel
-          eyebrow="Connections"
-          title="Sync Health"
-          className="span-4"
-          meta={<StatusPill>{latestWorkout ? yyyyMmDd(latestWorkout.startTime) : "No sessions"}</StatusPill>}
-        >
-          <div className="connection-list">
-            <span className={`connection-pill ${connected.has(IntegrationProvider.WHOOP) ? "on" : ""}`}>WHOOP</span>
-            <span className={`connection-pill ${connected.has(IntegrationProvider.HEVY) ? "on" : ""}`}>Hevy</span>
-            <span className="connection-pill on">GPT Action</span>
-          </div>
-          <div className="sync-actions">
-            <form action={runHevyIncrementalAction}>
-              <button className="ghost-button" type="submit">
-                Sync Hevy
-              </button>
-            </form>
           </div>
         </Panel>
       </section>

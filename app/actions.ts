@@ -129,8 +129,8 @@ function parseWeightCsv(raw: string, fallbackUnit: WeightUnit) {
   const timeIndex = headers.findIndex((header) => header === "time");
   const weightIndex = headers.findIndex((header) => header === "weight" || header === "weightlb" || header === "weightkg");
   const hasHeader = dateIndex >= 0 && weightIndex >= 0;
-  const isRenpho = hasHeader && headers.some((header) => ["bmi", "bodyfat", "skeletalmuscle", "bmrkcal"].includes(header));
-  const source = isRenpho ? "renpho_csv_import" : "manual_weight_import";
+  const hasBodyCompositionColumns = hasHeader && headers.some((header) => ["bmi", "bodyfat", "skeletalmuscle", "bmrkcal"].includes(header));
+  const source = hasBodyCompositionColumns ? "apple_health_csv_import" : "manual_weight_import";
   const headerUnit = hasHeader && headers[weightIndex].includes("kg") ? "kg" : hasHeader && headers[weightIndex].includes("lb") ? "lb" : null;
   const unit = headerUnit ?? fallbackUnit;
   const entriesByDate = new Map<string, ParsedWeightEntry>();

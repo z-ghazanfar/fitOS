@@ -3,9 +3,8 @@ import { InteractiveChart } from "@/app/components/interactive-chart";
 import { CommandHeader, EmptyState, MetricCard, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { addUtcDays, displayDate, displayDateTime, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
-import { runWhoopSyncAction } from "@/app/actions";
 
 function formatLb(kg?: number | null) {
   return kg ? `${kgToLb(kg).toFixed(1)} lb` : "--";
@@ -48,6 +47,7 @@ export default async function RecoveryPage({
   const weightRate = weeklyWeightRateLb(dailyWeights);
   const whoopChartPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
+    detail: `${displayDate(day.date, { includeYear: true })}: ${day.recoveryScore == null ? "--" : `${Math.round(day.recoveryScore)}% recovery`}, ${day.strain == null ? "--" : `${day.strain.toFixed(1)} strain`}`,
     values: {
       recovery: day.recoveryScore ?? null,
       strain: day.strain ?? null,
@@ -55,6 +55,7 @@ export default async function RecoveryPage({
   }));
   const sleepChartPoints = whoop.map((day) => ({
     label: yyyyMmDd(day.date),
+    detail: `${displayDate(day.date, { includeYear: true })}: ${day.sleepPerformance == null ? "--" : `${Math.round(day.sleepPerformance)}% sleep`}, ${day.hrvMs == null ? "--" : `${Math.round(day.hrvMs)} ms HRV`}`,
     values: {
       sleep: day.sleepPerformance ?? null,
       hrv: day.hrvMs ?? null,
@@ -63,19 +64,12 @@ export default async function RecoveryPage({
   const weightPoints = dailyWeights.map((weight) => ({
     label: weight.date,
     values: { weight: weight.weightLb },
-    detail: `${weight.weightLb.toFixed(1)} lb on ${weight.date}${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
+    detail: `${displayDateTime(weight.measuredAt, { includeYear: true })}: ${weight.weightLb.toFixed(1)} lb${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
   }));
 
   return (
     <AppFrame active="recovery">
-      <CommandHeader eyebrow="Recovery Command" title="Readiness Control Room">
-        <form action={runWhoopSyncAction}>
-          <button type="submit">
-            <span className="material-symbols-outlined" aria-hidden="true">monitor_heart</span>
-            Backfill WHOOP
-          </button>
-        </form>
-      </CommandHeader>
+      <CommandHeader eyebrow="Recovery Command" title="Readiness Control Room" />
 
       {params.notice ? <div className="toast success" role="status" aria-live="polite">{params.notice}</div> : null}
       {params.error ? <div className="toast error-toast" role="alert">{params.error}</div> : null}
@@ -144,10 +138,10 @@ export default async function RecoveryPage({
             <InteractiveChart
               title="Bodyweight trend"
               points={weightPoints}
-              series={[{ key: "weight", label: "Bodyweight", color: "#b4c5ff", unit: "lb", decimals: 1, zeroBaseline: false }]}
+              series={[{ key: "weight", label: "Bodyweight", color: "#b4c5ff", unit: "lb", decimals: 1, zeroBaseline: false, yAxisStep: 2, yAxisDecimals: 0 }]}
             />
           ) : (
-            <EmptyState title="Historical weight needs import" detail="Use an Apple Health or Renpho CSV export to backfill trend data." />
+            <EmptyState title="Historical weight needs import" detail="Use an Apple Health CSV export to backfill trend data." />
           )}
         </Panel>
       </section>

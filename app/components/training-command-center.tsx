@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import { generateRecommendationsAction } from "@/app/actions";
 import { EmptyState, Panel, SectionHeader, StatusPill } from "@/app/components/ui-primitives";
+import { displayDate } from "@/lib/dates";
 
 type SetRow = {
   id: string;
@@ -49,17 +49,16 @@ type TopExercise = {
   best: string;
 };
 
-function heatLevel(day: HeatmapDay) {
-  if (day.count === 0) return 0;
-  if (day.volume >= 25000 || day.count >= 2) return 4;
-  if (day.volume >= 16000) return 3;
-  if (day.volume >= 8000) return 2;
-  return 1;
-}
-
 function WorkoutHeatmap({ days }: { days: HeatmapDay[] }) {
   const trainedDays = days.filter((day) => day.count > 0).length;
-  const totalVolume = days.reduce((sum, day) => sum + day.volume, 0);
+  const monthLabels = days.reduce<{ label: string; column: number }[]>((labels, day, index) => {
+    const date = new Date(`${day.date}T00:00:00.000Z`);
+    if (date.getUTCDate() !== 1 && index !== 0) return labels;
+    const label = date.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+    const column = Math.floor(index / 7) + 1;
+    if (labels.at(-1)?.label !== label) labels.push({ label, column });
+    return labels;
+  }, []);
 
   return (
     <div className="heatmap-wrap">
@@ -69,26 +68,63 @@ function WorkoutHeatmap({ days }: { days: HeatmapDay[] }) {
           <strong>{trainedDays}</strong>
         </div>
         <div>
-          <span>Volume</span>
-          <strong>{Math.round(totalVolume).toLocaleString()} lb</strong>
+          <span>Range</span>
+          <strong>{days.length / 7} weeks</strong>
         </div>
+      </div>
+      <div className="heatmap-months" aria-hidden="true">
+        {monthLabels.map((month) => (
+          <span style={{ gridColumnStart: month.column }} key={`${month.label}-${month.column}`}>
+            {month.label}
+          </span>
+        ))}
       </div>
       <div className="workout-heatmap" role="img" aria-label={`${trainedDays} workout days in the displayed range`}>
         {days.map((day) => (
           <span
-            className={`heatmap-cell level-${heatLevel(day)}`}
+            className={`heatmap-cell ${day.count > 0 ? "trained" : ""}`}
             key={day.date}
-            title={`${day.date}: ${day.count} workout${day.count === 1 ? "" : "s"}, ${Math.round(day.volume).toLocaleString()} lb`}
+            title={`${displayDate(day.date, { includeYear: true })}: ${day.count} workout${day.count === 1 ? "" : "s"}${day.volume ? `, ${Math.round(day.volume).toLocaleString()} lb` : ""}`}
           />
         ))}
       </div>
       <div className="heatmap-legend" aria-hidden="true">
-        <span>Less</span>
-        {[0, 1, 2, 3, 4].map((level) => (
-          <i className={`heatmap-cell level-${level}`} key={level} />
-        ))}
-        <span>More</span>
+        <span>No workout</span>
+        <i className="heatmap-cell" />
+        <i className="heatmap-cell trained" />
+        <span>Workout</span>
       </div>
+    </div>
+  );
+}
+
+type MuscleGroup = "legs" | "back" | "chest" | "shoulders" | "arms" | "core";
+
+function muscleGroupForExercise(title: string): MuscleGroup {
+  const lower = title.toLowerCase();
+  if (/squat|leg|calf|lunge|hamstring|rdl|romanian/.test(lower)) return "legs";
+  if (/row|pull|lat|pulldown|deadlift|back/.test(lower)) return "back";
+  if (/bench|chest|fly|dip|push/.test(lower)) return "chest";
+  if (/shoulder|raise|delt|ohp|overhead/.test(lower)) return "shoulders";
+  if (/curl|tricep|extension|pushdown|arm/.test(lower)) return "arms";
+  if (/crunch|plank|abs|core/.test(lower)) return "core";
+  return "core";
+}
+
+function BodyMap({ targets }: { targets: TargetRow[] }) {
+  const activeGroups = new Set(targets.map((target) => muscleGroupForExercise(target.exerciseTitle)));
+  const isActive = (group: MuscleGroup) => activeGroups.has(group);
+
+  return (
+    <div className="body-map" aria-label="Muscle emphasis for next session">
+      <span className={`body-part head ${isActive("shoulders") ? "active" : ""}`} />
+      <span className={`body-part torso chest ${isActive("chest") ? "active" : ""}`} />
+      <span className={`body-part torso back ${isActive("back") ? "active" : ""}`} />
+      <span className={`body-part core ${isActive("core") ? "active" : ""}`} />
+      <span className={`body-part arm left ${isActive("arms") || isActive("shoulders") ? "active" : ""}`} />
+      <span className={`body-part arm right ${isActive("arms") || isActive("shoulders") ? "active" : ""}`} />
+      <span className={`body-part leg left ${isActive("legs") ? "active" : ""}`} />
+      <span className={`body-part leg right ${isActive("legs") ? "active" : ""}`} />
     </div>
   );
 }
@@ -108,18 +144,14 @@ export function TrainingCommandCenter({
   topExercises: TopExercise[];
   lastMatchingWorkout?: string;
 }) {
-  const [selectedKey, setSelectedKey] = useState(targetRows[0]?.key ?? topExercises[0]?.title ?? "");
-  const selectedTarget = useMemo(
-    () => targetRows.find((target) => target.key === selectedKey) ?? targetRows[0],
-    [selectedKey, targetRows],
-  );
+  const selectedTarget = targetRows[0];
 
   return (
     <section className="content-grid">
       <Panel
         className="span-8"
         title="Target Progressive Overload"
-        meta={<StatusPill tone="good">{targetRows.length} ordered targets</StatusPill>}
+        meta={<StatusPill tone="good">{targetRows.length} targets</StatusPill>}
       >
         <SectionHeader eyebrow="Next workout" title={nextSplit} />
         {targetRows.length ? (
@@ -136,11 +168,9 @@ export function TrainingCommandCenter({
               </thead>
               <tbody>
                 {targetRows.map((target) => (
-                  <tr className={selectedTarget?.key === target.key ? "selected-row" : ""} key={target.id}>
+                  <tr key={target.id}>
                     <td>
-                      <button className="table-select-button" type="button" onClick={() => setSelectedKey(target.key)}>
-                        {target.exerciseTitle}
-                      </button>
+                      <strong className="primary-text">{target.exerciseTitle}</strong>
                     </td>
                     <td>{target.targetWeight}</td>
                     <td>{target.targetPrescription}</td>
@@ -152,7 +182,7 @@ export function TrainingCommandCenter({
             </table>
           </div>
         ) : (
-          <EmptyState title="No targets yet" detail="Run the Hevy backfill from Settings, then recalculate recommendations." />
+          <EmptyState title="No targets yet" detail="Use the sidebar sync button, then recalculate recommendations." />
         )}
         <div className="sync-actions">
           <form action={generateRecommendationsAction}>
@@ -167,18 +197,16 @@ export function TrainingCommandCenter({
             <span>Session</span>
             <strong>{nextSplit}</strong>
           </div>
-          <div className="compact-row">
-            <span>Ordered Targets</span>
-            <b>{targetRows.length}</b>
-          </div>
-          <div className="compact-row">
-            <span>Last Matching Workout</span>
+          <div className="compact-row brief-row">
+            <span>You last trained this</span>
             <b>{lastMatchingWorkout ?? "--"}</b>
           </div>
-          <div className="quote-callout">
-            {selectedTarget
-              ? `${selectedTarget.exerciseTitle}: ${selectedTarget.targetWeight}, ${selectedTarget.targetPrescription}.`
-              : "Targets will appear after the next recommendation run."}
+          <div className="muscle-brief">
+            <BodyMap targets={targetRows} />
+            <div>
+              <span>Session emphasis</span>
+              <strong>{targetRows.length ? `${nextSplit} movement pattern` : "Awaiting targets"}</strong>
+            </div>
           </div>
         </div>
       </Panel>
@@ -219,7 +247,7 @@ export function TrainingCommandCenter({
             </table>
           </div>
         ) : (
-          <EmptyState title="Exercise detail unavailable" detail="Sync Hevy sets to populate recent set-level analytics." />
+          <EmptyState title="Exercise detail unavailable" detail="Use the sidebar sync button to populate recent set-level analytics." />
         )}
         <p className="muted">Last recorded session: {selectedTarget?.lastSessionDate ?? "--"}</p>
       </Panel>

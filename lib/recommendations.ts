@@ -1,15 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { kgToLb, lbToKg } from "@/lib/dates";
-import { nextTrainingSplitForDate, splitFromWorkoutTitle, weeklySplit } from "@/lib/training-split";
+import { nextTrainingSplitAfterWorkoutTitle } from "@/lib/training-split";
 
 export function nextSplitDay(lastWorkoutTitle?: string | null) {
-  const matched = splitFromWorkoutTitle(lastWorkoutTitle);
-  if (!matched) return weeklySplit[0].name;
-  const index = weeklySplit.findIndex((day) => day.name === matched);
-  if (index === -1) {
-    return weeklySplit[0].name;
-  }
-  return weeklySplit[(index + 1) % weeklySplit.length].name;
+  return nextTrainingSplitAfterWorkoutTitle(lastWorkoutTitle);
 }
 
 function roundGymWeightLb(value: number) {
@@ -25,7 +19,16 @@ function displayLb(valueKg: number) {
 }
 
 export async function generateRecommendations(userId: string) {
-  const splitDay = nextTrainingSplitForDate(new Date());
+  const latestWorkout = await prisma.hevyWorkout.findFirst({
+    where: { userId },
+    orderBy: { startTime: "desc" },
+  });
+  const splitDay = nextTrainingSplitAfterWorkoutTitle(latestWorkout?.title);
+
+  await prisma.exerciseRecommendation.updateMany({
+    where: { userId, splitDay, status: "active" },
+    data: { status: "superseded" },
+  });
 
   if (splitDay === "Rest") {
     await prisma.exerciseRecommendation.create({

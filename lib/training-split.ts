@@ -36,6 +36,19 @@ export function splitFromWorkoutTitle(title?: string | null): SplitName | null {
   return splitNames.find((day) => normalized.includes(day.toLowerCase())) ?? null;
 }
 
+export function nextTrainingSplitAfterWorkoutTitle(title?: string | null, fallbackDate = new Date()): SplitName {
+  const lastSplit = splitFromWorkoutTitle(title);
+  if (!lastSplit) return nextTrainingSplitForDate(fallbackDate);
+
+  const startIndex = splitNames.findIndex((item) => item === lastSplit);
+  for (let offset = 1; offset <= splitNames.length; offset += 1) {
+    const next = splitNames[(startIndex + offset) % splitNames.length];
+    if (next !== "Rest") return next;
+  }
+
+  return nextTrainingSplitForDate(fallbackDate);
+}
+
 export function splitOrderIndex(split: string) {
   const index = splitNames.findIndex((item) => item.toLowerCase() === split.toLowerCase());
   return index === -1 ? Number.MAX_SAFE_INTEGER : index;

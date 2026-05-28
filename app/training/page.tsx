@@ -1,11 +1,10 @@
 import { AppFrame } from "@/app/components/app-frame";
 import { TrainingCommandCenter } from "@/app/components/training-command-center";
 import { CommandHeader } from "@/app/components/ui-primitives";
-import { runHevyIncrementalAction } from "@/app/actions";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
-import { nextTrainingSplitForDate, splitFromWorkoutTitle } from "@/lib/training-split";
+import { addUtcDays, displayDate, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { nextTrainingSplitAfterWorkoutTitle, splitFromWorkoutTitle } from "@/lib/training-split";
 
 function formatLiftLb(kg?: number | null) {
   return kg ? `${Math.round(kgToLb(kg) / 5) * 5} lb` : "--";
@@ -39,7 +38,6 @@ export default async function TrainingPage({
   const today = startOfUtcDay(new Date());
   const trainingStart = addUtcDays(today, -89);
   const heatmapStart = addUtcDays(today, -97);
-  const nextSplit = nextTrainingSplitForDate(new Date());
 
   const [workouts, sets, recommendations] = await Promise.all([
     prisma.hevyWorkout.findMany({ where: { userId: user.id, startTime: { gte: heatmapStart } }, orderBy: { startTime: "desc" }, take: 80 }),
@@ -49,12 +47,14 @@ export default async function TrainingPage({
       take: 1200,
     }),
     prisma.exerciseRecommendation.findMany({
-      where: { userId: user.id, status: "active", splitDay: nextSplit },
+      where: { userId: user.id, status: "active" },
       orderBy: { createdAt: "desc" },
-      take: 24,
+      take: 80,
     }),
   ]);
 
+  const latestWorkout = workouts[0];
+  const nextSplit = nextTrainingSplitAfterWorkoutTitle(latestWorkout?.title);
   const weeklyVolumeLb = sets
     .filter((set) => set.performedAt >= addUtcDays(today, -6))
     .reduce((sum, set) => sum + kgToLb(set.volumeKg ?? 0), 0);
@@ -73,13 +73,22 @@ export default async function TrainingPage({
     exerciseOrder.set(set.exerciseTitle, Math.min(exerciseOrder.get(set.exerciseTitle) ?? Number.MAX_SAFE_INTEGER, set.exerciseIndex));
   }
 
-  const sortedRecommendations = [...recommendations].sort((a, b) => {
-    const aOrder = exerciseOrder.get(a.exerciseTemplateId ?? a.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
-    const bOrder = exerciseOrder.get(b.exerciseTemplateId ?? b.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
-    return aOrder - bOrder || a.exerciseTitle.localeCompare(b.exerciseTitle);
-  });
+  const sortedRecommendations = [...recommendations]
+    .filter((rec) => rec.splitDay === nextSplit)
+    .sort((a, b) => {
+      const aOrder = exerciseOrder.get(a.exerciseTemplateId ?? a.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
+      const bOrder = exerciseOrder.get(b.exerciseTemplateId ?? b.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
+      return aOrder - bOrder || b.createdAt.getTime() - a.createdAt.getTime() || a.exerciseTitle.localeCompare(b.exerciseTitle);
+    });
+  const dedupedRecommendations = Array.from(
+    sortedRecommendations.reduce((map, rec) => {
+      const key = rec.exerciseTitle.toLowerCase().trim();
+      if (!map.has(key)) map.set(key, rec);
+      return map;
+    }, new Map<string, (typeof sortedRecommendations)[number]>()),
+  ).map(([, rec]) => rec);
 
-  const targetRows = sortedRecommendations.map((rec) => {
+  const targetRows = dedupedRecommendations.map((rec) => {
     const key = rec.exerciseTemplateId ?? rec.exerciseTitle;
     const matchingSets = sets.filter((set) => (set.exerciseTemplateId ?? set.exerciseTitle) === key || set.exerciseTitle === rec.exerciseTitle);
     const latestWorkoutId = matchingSets[0]?.workoutId;
@@ -96,7 +105,7 @@ export default async function TrainingPage({
       targetPrescription: `${rec.targetSets} x ${rec.targetRepsMin}-${rec.targetRepsMax}`,
       rationale: rec.rationale,
       bestOneRm: bestOneRmKg ? `${formatLiftLb(bestOneRmKg)} e1RM` : "--",
-      lastSessionDate: latestSets[0] ? yyyyMmDd(latestSets[0].performedAt) : "--",
+      lastSessionDate: latestSets[0] ? displayDate(latestSets[0].performedAt, { includeYear: true }) : "--",
       strategy: strategyFromRationale(rec.rationale),
       sets: latestSets.map((set) => ({
         id: set.id,
@@ -151,7 +160,7 @@ export default async function TrainingPage({
     return {
       id: workout.id,
       title: workout.title,
-      date: yyyyMmDd(workout.startTime),
+      date: displayDate(workout.startTime, { includeYear: true }),
       duration: durationMinutes(workout.startTime, workout.endTime),
       volume: volume ? `${Math.round(volume).toLocaleString()} lb` : "--",
       exerciseCount: exercises.size,
@@ -181,12 +190,6 @@ export default async function TrainingPage({
           <span>Weekly Volume</span>
           <strong className="primary-text">{Math.round(weeklyVolumeLb).toLocaleString()} lb</strong>
         </div>
-        <form action={runHevyIncrementalAction}>
-          <button type="submit">
-            <span className="material-symbols-outlined" aria-hidden="true">sync</span>
-            Sync Hevy Data
-          </button>
-        </form>
       </CommandHeader>
 
       {params.notice ? <div className="toast success" role="status" aria-live="polite">{params.notice}</div> : null}
@@ -198,7 +201,7 @@ export default async function TrainingPage({
         workoutLogs={workoutLogs}
         heatmapDays={heatmapDays}
         topExercises={topExercises}
-        lastMatchingWorkout={matchingWorkout ? yyyyMmDd(matchingWorkout.startTime) : undefined}
+        lastMatchingWorkout={matchingWorkout ? displayDate(matchingWorkout.startTime, { includeYear: true }) : undefined}
       />
     </AppFrame>
   );

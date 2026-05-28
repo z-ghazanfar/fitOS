@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { logout } from "@/app/actions";
-import { AutoSyncOnOpen } from "@/app/components/auto-sync-on-open";
+import { SyncStatusButton } from "@/app/components/sync-status-button";
 
 const navItems = [
   { href: "/", label: "Overview", key: "overview", icon: "dashboard" },
@@ -33,12 +33,7 @@ export function AppFrame({ active, children }: { active: string; children: React
           ))}
         </nav>
         <div className="side-footer">
-          <div className="sync-status">
-            <span className="material-symbols-outlined" aria-hidden="true">
-              sync
-            </span>
-            <span>Sync Status</span>
-          </div>
+          <SyncStatusButton />
           <form action={logout}>
             <button className="nav-button" type="submit">
               Logout
@@ -47,7 +42,6 @@ export function AppFrame({ active, children }: { active: string; children: React
         </div>
       </aside>
       <section className="main-surface">
-        <AutoSyncOnOpen />
         <header className="mobile-topbar">
           <Link href="/" className="mobile-brand" aria-label="FitOS overview">
             FitOS

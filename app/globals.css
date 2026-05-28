@@ -209,10 +209,28 @@ button.warning,
 
 .sync-status {
   color: var(--muted);
+  width: 100%;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  justify-content: flex-start;
+  text-transform: none;
 }
 
 .sync-status .material-symbols-outlined {
   color: var(--primary);
+}
+
+.sync-status.syncing .material-symbols-outlined {
+  animation: spin 0.8s linear infinite;
+}
+
+.sync-status.synced {
+  color: var(--secondary);
+}
+
+.sync-status.error {
+  color: #ffc6c0;
 }
 
 .nav-button {
@@ -926,29 +944,6 @@ label {
   background: rgba(255, 255, 255, 0.026);
 }
 
-.data-table tr.selected-row td {
-  background: rgba(180, 197, 255, 0.08);
-}
-
-.table-select-button {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--primary);
-  box-shadow: none;
-  text-align: left;
-  justify-content: flex-start;
-  text-transform: none;
-  font-family: inherit;
-  font-size: inherit;
-}
-
-.table-select-button:hover {
-  color: var(--text);
-  transform: none;
-}
-
 .target-table td:first-child {
   min-width: 180px;
 }
@@ -1033,6 +1028,16 @@ label {
   font-size: 20px;
 }
 
+.heatmap-months {
+  display: grid;
+  grid-template-columns: repeat(14, 13px);
+  gap: 5px;
+  color: var(--muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
 .workout-heatmap {
   display: grid;
   grid-template-rows: repeat(7, 13px);
@@ -1052,22 +1057,7 @@ label {
   display: inline-block;
 }
 
-.heatmap-cell.level-1 {
-  background: rgba(78, 222, 163, 0.24);
-  border-color: rgba(78, 222, 163, 0.18);
-}
-
-.heatmap-cell.level-2 {
-  background: rgba(78, 222, 163, 0.44);
-  border-color: rgba(78, 222, 163, 0.28);
-}
-
-.heatmap-cell.level-3 {
-  background: rgba(180, 197, 255, 0.62);
-  border-color: rgba(180, 197, 255, 0.32);
-}
-
-.heatmap-cell.level-4 {
+.heatmap-cell.trained {
   background: var(--primary);
   border-color: rgba(180, 197, 255, 0.6);
 }
@@ -1077,6 +1067,113 @@ label {
   align-items: center;
   gap: 6px;
   justify-content: flex-end;
+}
+
+.muscle-brief {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.muscle-brief span {
+  color: var(--muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.muscle-brief strong {
+  display: block;
+  margin-top: 6px;
+}
+
+.body-map {
+  position: relative;
+  width: 80px;
+  height: 128px;
+  margin: 0 auto;
+}
+
+.body-part {
+  position: absolute;
+  display: block;
+  border: 1px solid rgba(180, 197, 255, 0.22);
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.body-part.active {
+  background: rgba(180, 197, 255, 0.68);
+  border-color: rgba(180, 197, 255, 0.9);
+  box-shadow: 0 0 18px rgba(180, 197, 255, 0.22);
+}
+
+.body-part.head {
+  top: 0;
+  left: 30px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+}
+
+.body-part.torso {
+  left: 26px;
+  width: 28px;
+  height: 38px;
+  border-radius: 11px 11px 5px 5px;
+}
+
+.body-part.chest {
+  top: 28px;
+}
+
+.body-part.back {
+  top: 68px;
+  height: 22px;
+}
+
+.body-part.core {
+  top: 56px;
+  left: 30px;
+  width: 20px;
+  height: 24px;
+  border-radius: 5px;
+}
+
+.body-part.arm {
+  top: 31px;
+  width: 14px;
+  height: 54px;
+  border-radius: 999px;
+}
+
+.body-part.arm.left {
+  left: 8px;
+  transform: rotate(10deg);
+}
+
+.body-part.arm.right {
+  right: 8px;
+  transform: rotate(-10deg);
+}
+
+.body-part.leg {
+  top: 88px;
+  width: 17px;
+  height: 40px;
+  border-radius: 999px;
+}
+
+.body-part.leg.left {
+  left: 23px;
+}
+
+.body-part.leg.right {
+  right: 23px;
 }
 
 .nutrition-hero-grid {
@@ -1340,9 +1437,6 @@ label {
 }
 
 .chart-tooltip {
-  position: absolute;
-  right: 12px;
-  top: 12px;
   min-width: 176px;
   display: grid;
   gap: 7px;
@@ -1401,6 +1495,7 @@ label {
   text-transform: uppercase;
 }
 
+.integration-logo,
 .integration-icon,
 .pipeline-card .material-symbols-outlined {
   width: 42px;
@@ -1413,9 +1508,56 @@ label {
   border: 1px solid var(--line);
 }
 
+.integration-logo {
+  font-family: Geist, sans-serif;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+.whoop-logo {
+  color: #050505;
+  background: linear-gradient(135deg, #c8ff00, #2dff87);
+  border-color: rgba(200, 255, 0, 0.45);
+}
+
+.hevy-logo {
+  color: #f4f4f5;
+  background: linear-gradient(135deg, #111827, #323a49);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.apple-health-logo {
+  color: #ff4f70;
+  background: #f8f8fa;
+  border-color: rgba(255, 79, 112, 0.32);
+}
+
+.apple-health-logo .material-symbols-outlined {
+  font-size: 24px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .integration-card p {
   color: var(--muted);
   line-height: 1.5;
+}
+
+.integration-card .compact-row {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+}
+
+.integration-card .compact-row b {
+  justify-self: end;
+  text-align: right;
+  font-size: 13px;
+  line-height: 1.25;
 }
 
 .form-stack {

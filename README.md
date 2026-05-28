@@ -83,7 +83,7 @@ POST https://your-domain.com/api/whoop/webhook
 
 ### Hevy
 
-Get your Hevy Pro API key, then paste it into `/settings`. Use `Backfill Hevy` once, then `Sync Hevy` for incremental updates.
+Get your Hevy Pro API key, then paste it into `/settings`. Use the sidebar Sync Status button to sync connected services.
 
 ### Custom GPT Action
 
@@ -144,14 +144,14 @@ For a batch backfill, send:
 }
 ```
 
-You can also paste a Renpho CSV export into the dashboard importer. It accepts either simple rows:
+You can also paste Apple Health weight history into the dashboard importer. It accepts simple rows:
 
 ```csv
 date,weight
 2026-05-20,196.4
 ```
 
-or the Renpho format:
+or an Apple Health export with date and time columns:
 
 ```csv
 Date, Time, Weight(lb),BMI

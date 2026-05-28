@@ -5,12 +5,11 @@ import { prisma } from "@/lib/prisma";
 import {
   importNutritionCsvAction,
   importWeightCsvAction,
-  runHevyBackfillAction,
-  runWhoopSyncAction,
   saveHevyKeyAction,
 } from "@/app/actions";
 import { AppFrame } from "@/app/components/app-frame";
 import { CommandHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
+import { displayDateTime } from "@/lib/dates";
 
 function actionSchema(baseUrl: string) {
   const actionBaseUrl = baseUrl.startsWith("https://")
@@ -162,6 +161,7 @@ export default async function SettingsPage() {
   ]);
   const connected = new Set(integrations.map((integration) => integration.provider));
   const syncByProvider = new Map(syncStates.map((state) => [state.provider, state]));
+  const whoopLastSyncedAt = syncByProvider.get(IntegrationProvider.WHOOP)?.lastSyncedAt;
 
   return (
     <AppFrame active="settings">
@@ -176,7 +176,7 @@ export default async function SettingsPage() {
           <div className="two-col">
             <article className="integration-card">
               <header>
-                <span className="integration-icon material-symbols-outlined" aria-hidden="true">bolt</span>
+                <span className="integration-logo whoop-logo" aria-hidden="true">WHOOP</span>
                 <div>
                   <strong>WHOOP</strong>
                   <p className={connected.has(IntegrationProvider.WHOOP) ? "secondary-text" : "muted"}>
@@ -187,14 +187,14 @@ export default async function SettingsPage() {
               <p>Syncs strain, recovery, sleep, HRV, RHR, and body measurements.</p>
               <div className="compact-row">
                 <span>Last sync</span>
-                <b>{syncByProvider.get(IntegrationProvider.WHOOP)?.lastSyncedAt?.toLocaleString("en-US") ?? "Not synced"}</b>
+                <b>{whoopLastSyncedAt ? displayDateTime(whoopLastSyncedAt) : "Not synced"}</b>
               </div>
               <Link className="button secondary" href="/api/whoop/connect">Connect WHOOP</Link>
             </article>
 
             <article className="integration-card">
               <header>
-                <span className="integration-icon material-symbols-outlined" aria-hidden="true">fitness_center</span>
+                <span className="integration-logo hevy-logo" aria-hidden="true">Hevy</span>
                 <div>
                   <strong>Hevy</strong>
                   <p className={connected.has(IntegrationProvider.HEVY) ? "secondary-text" : "primary-text"}>
@@ -214,9 +214,11 @@ export default async function SettingsPage() {
 
           <article className="integration-card">
             <header>
-              <span className="integration-icon material-symbols-outlined danger-text" aria-hidden="true">favorite</span>
+              <span className="integration-logo apple-health-logo" aria-hidden="true">
+                <span className="material-symbols-outlined">favorite</span>
+              </span>
               <div>
-                <strong>Apple Health / Renpho Weight</strong>
+                <strong>Apple Health</strong>
                 <p className="muted">CSV and iOS Shortcut bridge</p>
               </div>
             </header>
@@ -259,19 +261,7 @@ export default async function SettingsPage() {
         </aside>
 
         <Panel title="Data Pipeline Actions" className="span-8 settings-panel">
-          <div className="four-col">
-            <form action={runHevyBackfillAction}>
-              <button className="pipeline-card" type="submit">
-                <span className="material-symbols-outlined" aria-hidden="true">history</span>
-                Full Hevy Backfill
-              </button>
-            </form>
-            <form action={runWhoopSyncAction}>
-              <button className="pipeline-card" type="submit">
-                <span className="material-symbols-outlined" aria-hidden="true">update</span>
-                WHOOP Backfill
-              </button>
-            </form>
+          <div className="three-col">
             <a className="pipeline-card" href="#nutrition-import">
               <span className="material-symbols-outlined" aria-hidden="true">upload_file</span>
               Import Nutrition CSV
@@ -284,7 +274,7 @@ export default async function SettingsPage() {
         </Panel>
 
         <Panel title="Scheduled Jobs" className="span-4 settings-panel">
-          <p className="muted">Configure your host scheduler to call authenticated sync routes or use the dashboard buttons.</p>
+          <p className="muted">Configure your host scheduler to call authenticated sync routes, or use Sync Status in the sidebar.</p>
           <div className="table-list">
             <code>POST /api/sync/whoop/daily</code>
             <code>POST /api/sync/hevy/events</code>
@@ -322,7 +312,7 @@ export default async function SettingsPage() {
             </div>
           </div>
           <p className="muted">
-            Paste Apple Health or Renpho history as CSV to backfill the trend chart.
+            Paste Apple Health history as CSV to backfill the trend chart.
           </p>
           <label>
             Unit

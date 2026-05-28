@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { displayDate } from "@/lib/dates";
 
 type ChartPoint = {
   label: string;
@@ -29,6 +30,8 @@ type SeriesConfig = {
   decimals?: number;
   zeroBaseline?: boolean;
   domain?: [number, number];
+  yAxisStep?: number;
+  yAxisDecimals?: number;
   goal?: number;
   kind?: "area" | "line" | "bar";
 };
@@ -53,9 +56,7 @@ const rangeOptions = [
 ] as const;
 
 function shortDate(label: string) {
-  const date = new Date(`${label}T00:00:00.000Z`);
-  if (Number.isNaN(+date)) return label;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return displayDate(label);
 }
 
 function formatValue(value: number, series: SeriesConfig) {
@@ -68,6 +69,12 @@ function domainFor(series: SeriesConfig, points: ChartPoint[]) {
   const values = points.map((point) => point.values[series.key]).filter((value): value is number => value != null);
   if (!values.length && series.goal == null) return [0, 1] as [number, number];
   if (series.goal != null) values.push(series.goal);
+  if (series.yAxisStep) {
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const step = series.yAxisStep;
+    return [Math.floor(min / step) * step, Math.ceil(max / step) * step] as [number, number];
+  }
   const rawMin = series.zeroBaseline === false ? Math.min(...values) : Math.min(...values, 0);
   const rawMax = Math.max(...values, 1);
   const spread = rawMax - rawMin || Math.max(Math.abs(rawMax) * 0.02, 1);
@@ -191,13 +198,15 @@ export function InteractiveChart({
                 tickLine={false}
                 tick={{ fill: "rgba(232,231,234,0.46)", fontSize: 11, fontFamily: "JetBrains Mono" }}
                 domain={domains.get(item.key) ?? [0, 1]}
-                tickFormatter={(value) => formatValue(Number(value), { ...item, unit: undefined })}
+                tickFormatter={(value) => formatValue(Number(value), { ...item, decimals: item.yAxisDecimals ?? item.decimals, unit: undefined })}
+                allowDecimals={item.yAxisDecimals !== 0}
               />
             ))}
             <Tooltip
               content={<CustomTooltip series={series} />}
               cursor={{ stroke: "rgba(180,197,255,0.28)", strokeWidth: 1 }}
               wrapperStyle={{ outline: "none" }}
+              offset={14}
             />
             {series.map((item, index) =>
               item.goal == null ? null : (
@@ -281,6 +290,7 @@ export function NutritionDensityChart({
     () =>
       points.slice(-30).map((point) => ({
         label: point.label,
+        detail: point.detail,
         calories: point.values.calories,
         protein: point.values.protein,
       })),
@@ -321,6 +331,7 @@ export function NutritionDensityChart({
               tickLine={false}
               domain={[0, Math.max(calorieGoal * 1.25, 1)]}
               tick={{ fill: "rgba(232,231,234,0.46)", fontSize: 11, fontFamily: "JetBrains Mono" }}
+              allowDecimals={false}
             />
             <YAxis yAxisId="protein" hide domain={[0, Math.max((proteinGoal ?? 1) * 1.35, 1)]} />
             <Tooltip
@@ -334,6 +345,7 @@ export function NutritionDensityChart({
               }
               cursor={{ fill: "rgba(180,197,255,0.08)" }}
               wrapperStyle={{ outline: "none" }}
+              offset={14}
             />
             <ReferenceLine y={calorieGoal} yAxisId="calories" stroke="rgba(180,197,255,0.42)" strokeDasharray="6 8" strokeWidth={1.2} />
             {proteinGoal ? (

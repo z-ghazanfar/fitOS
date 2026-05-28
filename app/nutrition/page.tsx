@@ -3,7 +3,7 @@ import { InteractiveChart, NutritionDensityChart } from "@/app/components/intera
 import { CommandHeader, MacroBar, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { addUtcDays, displayDate, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 
 function formatMacro(value?: number | null) {
   return `${Math.round(value ?? 0)}g`;
@@ -47,6 +47,9 @@ export default async function NutritionPage({
     const record = nutritionByDate.get(yyyyMmDd(date));
     return {
       label: yyyyMmDd(date),
+      detail: record
+        ? `${displayDate(date, { includeYear: true })}: ${record.calories.toLocaleString()} kcal, ${Math.round(record.proteinG)}g protein, ${Math.round(record.carbsG)}g carbs, ${Math.round(record.fatG)}g fat`
+        : undefined,
       values: {
         calories: record?.calories ?? null,
         protein: record?.proteinG ?? null,
@@ -132,7 +135,7 @@ export default async function NutritionPage({
               const delta = ((day.calories - user.calorieGoal) / user.calorieGoal) * 100;
               return (
                 <div className="history-row" key={day.id}>
-                  <span>{yyyyMmDd(day.date)}</span>
+                  <span>{displayDate(day.date, { includeYear: true })}</span>
                   <strong>{day.calories.toLocaleString()} kcal</strong>
                   <span className="secondary-text">{formatMacro(day.proteinG)}</span>
                   <span className="primary-text">{formatMacro(day.carbsG)}</span>

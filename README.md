@@ -1,6 +1,6 @@
 # FitOS
 
-Private Next.js operating system for WHOOP, Hevy, nutrition logs from a Custom GPT Action, weight trends, and read-only progressive-overload recommendations.
+Private Next.js operating system for WHOOP, Hevy, daily nutrition totals from a Custom GPT Action, weight trends, and read-only progressive-overload recommendations.
 
 ## What is implemented
 
@@ -9,9 +9,9 @@ Private Next.js operating system for WHOOP, Hevy, nutrition logs from a Custom G
 - Encrypted storage for WHOOP OAuth tokens and Hevy API key using AES-256-GCM.
 - WHOOP OAuth connect flow, daily body measurement sync, recent recovery/cycle sync, and signed webhook receiver.
 - Hevy Pro API key storage, full workout backfill, incremental workout event sync, and set-level workout storage.
-- Nutrition logging endpoint for a private Custom GPT Action: `POST /api/actions/nutrition/log`.
+- Daily nutrition total endpoint for a private Custom GPT Action: `PUT /api/actions/nutrition/day`.
 - Read-only nutrition detail page at `/nutrition`; corrections happen through the Custom GPT Action.
-- Custom GPT nutrition actions for create, list, update, and delete.
+- Custom GPT nutrition actions for reading and overwriting daily totals.
 - Nutrition CSV import for historical calories and macros.
 - Apple Health / Shortcuts weight endpoint at `POST /api/actions/weight/log`.
 - Dashboard trend views for calories/protein, weight, WHOOP context, recent Hevy workouts, and next-session targets.
@@ -59,7 +59,7 @@ The app routes are:
 
 - `/` for the overview dashboard.
 - `/training` for Hevy workouts, recommendations, and progression.
-- `/nutrition` for meals, macro trends, and nutrition CSV import.
+- `/nutrition` for daily macro totals, trends, and nutrition CSV import.
 - `/recovery` for WHOOP recovery/strain and weight history import.
 - `/settings` for integrations and the Custom GPT Action schema.
 
@@ -107,14 +107,14 @@ Header value: GPT_ACTION_SECRET from .env
 Privacy policy: https://your-public-domain.example/privacy
 ```
 
-Have the GPT call the action whenever you log food. The action can create, list, update, and delete nutrition logs.
-For creates, send estimates for:
+Have the GPT call the action whenever you log food. Keep the meal breakdown in ChatGPT, update the conversational running total, and send the full current daily total to FitOS.
+For daily total updates, send:
 
-- `mealText`
-- `loggedAt`
+- `date` (optional, defaults to today in `America/New_York`)
 - `calories`
 - `proteinG`
-- optional `carbsG`, `fatG`, `confidence`, `notes`
+- `carbsG`
+- `fatG`
 
 ### Apple Health weight sync
 

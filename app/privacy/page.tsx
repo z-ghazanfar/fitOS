@@ -10,7 +10,7 @@ export default function PrivacyPage() {
           stored only in the configured private database for the signed-in owner.
         </p>
         <p className="muted">
-          The Custom GPT Action sends structured meal estimates to this app so they can be displayed in the dashboard.
+          The Custom GPT Action sends daily nutrition totals to this app so they can be displayed in the dashboard.
           The app does not sell data, share data with third parties, or use data for advertising.
         </p>
         <p className="muted">

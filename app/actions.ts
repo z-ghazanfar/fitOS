@@ -6,8 +6,8 @@ import { saveHevyApiKey, syncHevyBackfill, syncHevyEvents } from "@/lib/integrat
 import { generateRecommendations } from "@/lib/recommendations";
 import { syncWhoopBodyMeasurement, syncWhoopRecentDailyMetrics } from "@/lib/integrations/whoop";
 import { prisma } from "@/lib/prisma";
-import { lbToKg } from "@/lib/dates";
-import { recomputeDailyNutrition } from "@/lib/nutrition";
+import { lbToKg, yyyyMmDd } from "@/lib/dates";
+import { nutritionDateFromKey, nutritionDateKey, setDailyNutritionTotal } from "@/lib/nutrition";
 
 function syncMessage(params: Record<string, string | number>) {
   return `/?${new URLSearchParams(
@@ -236,6 +236,17 @@ function numberFromCsv(value?: string) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function parseNutritionCsvDate(value?: string) {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return nutritionDateFromKey(trimmed);
+  }
+
+  const parsed = new Date(trimmed);
+  return Number.isNaN(+parsed) ? null : nutritionDateFromKey(nutritionDateKey(parsed));
+}
+
 export async function importNutritionCsvAction(formData: FormData) {
   const user = await requireUser();
   const file = formData.get("csvFile");
@@ -253,7 +264,6 @@ export async function importNutritionCsvAction(formData: FormData) {
   const headers = splitCsvLine(rows[0]).map(normalizeHeader);
   const headerIndex = (names: string[]) => headers.findIndex((header) => names.includes(header));
   const dateIndex = headerIndex(["date", "day", "loggedat", "time"]);
-  const mealIndex = headerIndex(["meal", "mealtext", "food", "description", "name"]);
   const caloriesIndex = headerIndex(["calories", "calorie", "kcal", "energy"]);
   const proteinIndex = headerIndex(["protein", "proteing", "proteingrams"]);
   const carbsIndex = headerIndex(["carbs", "carbg", "carbohydrates", "carbohydrateg", "carbsgrams"]);
@@ -263,42 +273,29 @@ export async function importNutritionCsvAction(formData: FormData) {
     redirect(syncMessage({ error: "Nutrition CSV needs at least date, calories, and protein columns." }));
   }
 
-  let imported = 0;
-  const touchedDates: Date[] = [];
+  const totalsByDate = new Map<string, { date: Date; calories: number; proteinG: number; carbsG: number; fatG: number }>();
 
   for (const row of rows.slice(1)) {
     const values = splitCsvLine(row);
-    const dateRaw = values[dateIndex];
-    if (!dateRaw) continue;
-
-    const loggedAt = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw)
-      ? new Date(`${dateRaw}T12:00:00.000Z`)
-      : new Date(dateRaw);
-    if (Number.isNaN(+loggedAt)) continue;
+    const date = parseNutritionCsvDate(values[dateIndex]);
+    if (!date) continue;
 
     const calories = Math.round(numberFromCsv(values[caloriesIndex]));
     const proteinG = numberFromCsv(values[proteinIndex]);
     if (!calories && !proteinG) continue;
 
-    await prisma.nutritionLog.create({
-      data: {
-        userId: user.id,
-        loggedAt,
-        mealText: values[mealIndex] || `Imported nutrition for ${dateRaw}`,
-        calories,
-        proteinG,
-        carbsG: carbsIndex === -1 ? 0 : numberFromCsv(values[carbsIndex]),
-        fatG: fatIndex === -1 ? 0 : numberFromCsv(values[fatIndex]),
-        source: "nutrition_csv_import",
-      },
-    });
-    touchedDates.push(loggedAt);
-    imported += 1;
+    const key = yyyyMmDd(date);
+    const current = totalsByDate.get(key) ?? { date, calories: 0, proteinG: 0, carbsG: 0, fatG: 0 };
+    current.calories += calories;
+    current.proteinG += proteinG;
+    current.carbsG += carbsIndex === -1 ? 0 : numberFromCsv(values[carbsIndex]);
+    current.fatG += fatIndex === -1 ? 0 : numberFromCsv(values[fatIndex]);
+    totalsByDate.set(key, current);
   }
 
-  for (const date of touchedDates) {
-    await recomputeDailyNutrition(user.id, date);
+  for (const total of totalsByDate.values()) {
+    await setDailyNutritionTotal(user.id, total.date, total);
   }
 
-  redirect(syncMessage({ notice: `Imported ${imported} nutrition entries.` }));
+  redirect(syncMessage({ notice: `Imported ${totalsByDate.size} nutrition days.` }));
 }

@@ -20,48 +20,15 @@ function actionSchema(baseUrl: string) {
   return JSON.stringify(
     {
       openapi: "3.1.0",
-      info: { title: "FitOS Nutrition Logger", version: "1.1.0" },
+      info: { title: "FitOS Daily Nutrition Totals", version: "2.0.0" },
       servers: [{ url: actionBaseUrl }],
       paths: {
-        "/api/actions/nutrition/log": {
-          post: {
-            operationId: "logNutrition",
-            summary: "Log a meal or daily nutrition estimate into the private fitness dashboard.",
-            description:
-              "Save one meal or nutrition estimate. Use the user's local date/time when possible. If the user describes multiple distinct meals, call this operation once per meal.",
-            security: [{ ActionSecret: [] }],
-            "x-openai-isConsequential": false,
-            requestBody: {
-              required: true,
-              content: {
-                "application/json": {
-                  schema: {
-                    $ref: "#/components/schemas/NutritionLogRequest",
-                  },
-                },
-              },
-            },
-            responses: {
-              "200": {
-                description: "Nutrition log saved.",
-                content: {
-                  "application/json": {
-                    schema: {
-                      $ref: "#/components/schemas/NutritionLogResponse",
-                    },
-                  },
-                },
-              },
-              "401": { description: "Invalid action secret." },
-            },
-          },
-        },
-        "/api/actions/nutrition/logs": {
+        "/api/actions/nutrition/day": {
           get: {
-            operationId: "listNutritionLogs",
-            summary: "List recent nutrition logs so an entry can be updated or deleted.",
+            operationId: "getDailyNutritionTotal",
+            summary: "Get the stored daily nutrition total for the private fitness dashboard.",
             description:
-              "Use this before updateNutritionLog or deleteNutritionLog when the user refers to a previous meal without providing a log id. Optional date can be today, yesterday, YYYY-MM-DD, or ISO 8601.",
+              "Use this only when the conversation needs the currently stored dashboard total, such as when a new chat starts mid-day. The dashboard stores daily totals only, not meal details.",
             security: [{ ActionSecret: [] }],
             "x-openai-isConsequential": false,
             parameters: [
@@ -70,183 +37,103 @@ function actionSchema(baseUrl: string) {
                 in: "query",
                 required: false,
                 schema: { type: "string" },
-                description: "Optional date filter.",
-              },
-              {
-                name: "limit",
-                in: "query",
-                required: false,
-                schema: { type: "integer", minimum: 1, maximum: 50 },
-                description: "Maximum logs to return.",
+                description: "Optional day to retrieve. Use YYYY-MM-DD when possible. Defaults to today in America/New_York.",
               },
             ],
             responses: {
               "200": {
-                description: "Nutrition logs returned.",
+                description: "Daily nutrition total returned.",
                 content: {
                   "application/json": {
-                    schema: { $ref: "#/components/schemas/NutritionLogListResponse" },
+                    schema: { $ref: "#/components/schemas/NutritionDayResponse" },
                   },
                 },
               },
               "401": { description: "Invalid action secret." },
             },
           },
-        },
-        "/api/actions/nutrition/log/{id}": {
-          patch: {
-            operationId: "updateNutritionLog",
-            summary: "Update an existing nutrition log.",
+          put: {
+            operationId: "setDailyNutritionTotal",
+            summary: "Set the full daily nutrition total for the private fitness dashboard.",
             description:
-              "Update only the fields the user wants changed. If the user does not know the id, first call listNutritionLogs.",
+              "After estimating a meal in chat, update the conversational running total and send the full current daily total here. This operation overwrites the dashboard total for the day, so repeated calls with the same values are safe and do not double-count. Keep meal breakdowns in ChatGPT; send only calories, protein, carbs, and fat totals.",
             security: [{ ActionSecret: [] }],
             "x-openai-isConsequential": true,
-            parameters: [
-              {
-                name: "id",
-                in: "path",
-                required: true,
-                schema: { type: "string" },
-              },
-            ],
             requestBody: {
               required: true,
               content: {
                 "application/json": {
-                  schema: { $ref: "#/components/schemas/NutritionLogUpdateRequest" },
+                  schema: {
+                    $ref: "#/components/schemas/NutritionDaySetRequest",
+                  },
                 },
               },
             },
             responses: {
               "200": {
-                description: "Nutrition log updated.",
+                description: "Daily nutrition total saved.",
                 content: {
                   "application/json": {
-                    schema: { $ref: "#/components/schemas/NutritionLogResponse" },
+                    schema: {
+                      $ref: "#/components/schemas/NutritionDayResponse",
+                    },
                   },
                 },
               },
               "401": { description: "Invalid action secret." },
-              "404": { description: "Log not found." },
-            },
-          },
-          delete: {
-            operationId: "deleteNutritionLog",
-            summary: "Delete an existing nutrition log.",
-            description:
-              "Delete one incorrect meal entry. If the user does not know the id, first call listNutritionLogs.",
-            security: [{ ActionSecret: [] }],
-            "x-openai-isConsequential": true,
-            parameters: [
-              {
-                name: "id",
-                in: "path",
-                required: true,
-                schema: { type: "string" },
-              },
-            ],
-            responses: {
-              "200": {
-                description: "Nutrition log deleted.",
-                content: {
-                  "application/json": {
-                    schema: { $ref: "#/components/schemas/NutritionDeleteResponse" },
-                  },
-                },
-              },
-              "401": { description: "Invalid action secret." },
-              "404": { description: "Log not found." },
             },
           },
         },
       },
       components: {
         schemas: {
-          NutritionLogRequest: {
+          NutritionDaySetRequest: {
             type: "object",
-            required: ["mealText", "calories", "proteinG"],
+            required: ["calories", "proteinG", "carbsG", "fatG"],
             properties: {
-              mealText: {
+              date: {
                 type: "string",
-                description: "Plain-language description of the meal or food entry.",
-              },
-              loggedAt: {
-                type: "string",
-                description:
-                  "When the meal should be logged. Prefer ISO 8601, but plain dates like 2026-05-26 or words like today are accepted.",
+                description: "Day to overwrite. Use YYYY-MM-DD when possible. Defaults to today in America/New_York.",
               },
               calories: {
                 type: "integer",
                 minimum: 0,
-                description: "Estimated calories for this meal.",
+                description: "Full current calorie total for this day.",
               },
               proteinG: {
                 type: "number",
                 minimum: 0,
-                description: "Estimated protein grams for this meal.",
+                description: "Full current protein total in grams for this day.",
               },
               carbsG: {
                 type: "number",
                 minimum: 0,
-                description: "Estimated carbohydrate grams, if known.",
+                description: "Full current carbohydrate total in grams for this day.",
               },
               fatG: {
                 type: "number",
                 minimum: 0,
-                description: "Estimated fat grams, if known.",
-              },
-              confidence: {
-                type: "number",
-                minimum: 0,
-                maximum: 1,
-                description: "Confidence in the estimate from 0 to 1.",
-              },
-              notes: {
-                type: "string",
-                description: "Any uncertainty, assumptions, or useful context.",
+                description: "Full current fat total in grams for this day.",
               },
             },
             additionalProperties: false,
           },
-          NutritionLogUpdateRequest: {
+          NutritionDay: {
             type: "object",
             properties: {
-              mealText: { type: "string" },
-              loggedAt: { type: "string" },
+              date: { type: "string", format: "date-time" },
               calories: { type: "integer", minimum: 0 },
               proteinG: { type: "number", minimum: 0 },
               carbsG: { type: "number", minimum: 0 },
               fatG: { type: "number", minimum: 0 },
-              confidence: { type: "number", minimum: 0, maximum: 1 },
-              notes: { type: "string" },
-            },
-            additionalProperties: false,
-          },
-          NutritionLogListResponse: {
-            type: "object",
-            properties: {
-              ok: { type: "boolean" },
-              logs: {
-                type: "array",
-                items: { type: "object", additionalProperties: true },
-              },
             },
             additionalProperties: true,
           },
-          NutritionDeleteResponse: {
+          NutritionDayResponse: {
             type: "object",
             properties: {
               ok: { type: "boolean" },
-              deletedId: { type: "string" },
-              daily: { type: "object", additionalProperties: true },
-            },
-            additionalProperties: true,
-          },
-          NutritionLogResponse: {
-            type: "object",
-            properties: {
-              ok: { type: "boolean" },
-              daily: { type: "object", additionalProperties: true },
+              daily: { $ref: "#/components/schemas/NutritionDay" },
             },
             additionalProperties: true,
           },
@@ -413,8 +300,8 @@ export default async function SettingsPage() {
             </div>
           </div>
           <p className="muted">
-            Upload a CSV with at least <code>date</code>, <code>calories</code>, and <code>protein</code>. Optional columns:
-            <code>meal</code>, <code>carbs</code>, <code>fat</code>.
+            Upload a CSV with at least <code>date</code>, <code>calories</code>, and <code>protein</code>. Optional
+            <code>carbs</code> and <code>fat</code> columns are included in daily totals. Multiple rows on the same date are summed.
           </p>
           <label>
             CSV file

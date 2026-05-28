@@ -25,7 +25,6 @@ model User {
   updatedAt         DateTime @updatedAt
 
   integrationTokens       IntegrationToken[]
-  nutritionLogs           NutritionLog[]
   dailyNutrition          DailyNutrition[]
   bodyWeightLogs          BodyWeightLog[]
   whoopDailyMetrics       WhoopDailyMetric[]
@@ -54,26 +53,6 @@ model IntegrationToken {
   @@index([provider])
 }
 
-model NutritionLog {
-  id         String   @id @default(cuid())
-  userId     String
-  loggedAt   DateTime
-  mealText   String
-  calories   Int
-  proteinG   Float
-  carbsG     Float?
-  fatG       Float?
-  confidence Float?
-  notes      String?
-  source     String   @default("gpt_action")
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId, loggedAt])
-}
-
 model DailyNutrition {
   id        String   @id @default(cuid())
   userId    String
@@ -82,7 +61,6 @@ model DailyNutrition {
   proteinG  Float    @default(0)
   carbsG    Float    @default(0)
   fatG      Float    @default(0)
-  logCount  Int      @default(0)
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

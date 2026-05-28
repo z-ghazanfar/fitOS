@@ -1,6 +1,6 @@
 import { AppFrame } from "@/app/components/app-frame";
 import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
-import { CommandHeader, EmptyState, MacroBar, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
+import { CommandHeader, MacroBar, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
@@ -33,19 +33,10 @@ export default async function NutritionPage({
       ? Math.round(user.bodyWeightLb * user.proteinGoalPerLb)
       : 0;
 
-  const [dailyNutrition, todayLogs, recentLogs] = await Promise.all([
+  const [dailyNutrition] = await Promise.all([
     prisma.dailyNutrition.findMany({
       where: { userId: user.id, date: { gte: monthStart } },
       orderBy: { date: "asc" },
-    }),
-    prisma.nutritionLog.findMany({
-      where: { userId: user.id, loggedAt: { gte: today, lt: addUtcDays(today, 1) } },
-      orderBy: { loggedAt: "asc" },
-    }),
-    prisma.nutritionLog.findMany({
-      where: { userId: user.id },
-      orderBy: { loggedAt: "desc" },
-      take: 12,
     }),
   ]);
 
@@ -64,6 +55,7 @@ export default async function NutritionPage({
   });
   const calories = todayNutrition?.calories ?? 0;
   const protein = todayNutrition?.proteinG ?? 0;
+  const recentDailyNutrition = [...dailyNutrition].filter((day) => day.calories > 0 || day.proteinG > 0).reverse().slice(0, 14);
   const calorieRemaining = Math.max(user.calorieGoal - calories, 0);
   const proteinRemaining = Math.max(proteinGoal - protein, 0);
   const commandInsight =
@@ -126,55 +118,30 @@ export default async function NutritionPage({
           />
         </Panel>
 
-        <Panel className="span-5" title="Meal Log" meta={<StatusPill>Via GPT Action</StatusPill>}>
-          <div className="meal-list">
-            {todayLogs.map((log) => (
-              <article className="meal-row" key={log.id}>
-                <span className="meal-thumb material-symbols-outlined" aria-hidden="true">restaurant</span>
-                <div>
-                  <div className="compact-row">
-                    <strong>{log.mealText}</strong>
-                    <span>{log.loggedAt.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</span>
-                  </div>
-                  <div className="macro-strip">
-                    <span className="secondary-text">P: {formatMacro(log.proteinG)}</span>
-                    <span className="primary-text">C: {formatMacro(log.carbsG)}</span>
-                    <span className="tertiary-text">F: {formatMacro(log.fatG)}</span>
-                    <span>{log.calories} kcal</span>
-                  </div>
-                </div>
-              </article>
-            ))}
-            {!todayLogs.length ? (
-              <EmptyState title="No meals logged today" detail="Tell the FitOS GPT what you ate. Edits and deletes also happen through GPT." />
-            ) : null}
-          </div>
-        </Panel>
-
-        <Panel className="span-7" title="Historical Log" meta={<StatusPill>30D</StatusPill>}>
+        <Panel className="wide" title="Daily Totals" meta={<StatusPill>30D</StatusPill>}>
           <div className="table-list">
             <div className="history-row">
               <span>Date</span>
-              <strong>Meal</strong>
-              <span>Kcal</span>
+              <strong>Calories</strong>
               <span>Protein</span>
               <span>Carbs</span>
+              <span>Fat</span>
               <span>Delta</span>
             </div>
-            {recentLogs.map((log) => {
-              const delta = ((log.calories - user.calorieGoal) / user.calorieGoal) * 100;
+            {recentDailyNutrition.map((day) => {
+              const delta = ((day.calories - user.calorieGoal) / user.calorieGoal) * 100;
               return (
-                <div className="history-row" key={log.id}>
-                  <span>{yyyyMmDd(log.loggedAt)}</span>
-                  <strong>{log.mealText}</strong>
-                  <span>{log.calories.toLocaleString()}</span>
-                  <span className="secondary-text">{formatMacro(log.proteinG)}</span>
-                  <span className="primary-text">{formatMacro(log.carbsG)}</span>
+                <div className="history-row" key={day.id}>
+                  <span>{yyyyMmDd(day.date)}</span>
+                  <strong>{day.calories.toLocaleString()} kcal</strong>
+                  <span className="secondary-text">{formatMacro(day.proteinG)}</span>
+                  <span className="primary-text">{formatMacro(day.carbsG)}</span>
+                  <span className="tertiary-text">{formatMacro(day.fatG)}</span>
                   <span className={deltaTone(delta)}>{delta > 0 ? "+" : ""}{delta.toFixed(1)}%</span>
                 </div>
               );
             })}
-            {!recentLogs.length ? <p className="muted">No nutrition logs yet.</p> : null}
+            {!recentDailyNutrition.length ? <p className="muted">No daily nutrition totals yet.</p> : null}
           </div>
         </Panel>
       </section>

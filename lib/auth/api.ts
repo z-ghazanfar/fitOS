@@ -46,7 +46,9 @@ export function requireActionSecret(request: NextRequest): NextResponse | null {
     return NextResponse.json({ error: "GPT_ACTION_SECRET is not configured." }, { status: 500 });
   }
 
-  const provided = request.headers.get("x-action-secret") ?? "";
+  const authorization = request.headers.get("authorization") ?? "";
+  const bearer = authorization.toLowerCase().startsWith("bearer ") ? authorization.slice(7) : "";
+  const provided = request.headers.get("x-action-secret") ?? bearer;
   if (!timingSafeEqualText(provided, configured)) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }

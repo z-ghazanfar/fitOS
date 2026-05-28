@@ -1,9 +1,8 @@
 import { IntegrationProvider } from "@prisma/client";
-import type { CSSProperties } from "react";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
-import { InteractiveChart } from "@/app/components/interactive-chart";
+import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
 import { AppFrame } from "@/app/components/app-frame";
 import {
   EmptyState,
@@ -18,6 +17,7 @@ import {
   generateRecommendationsAction,
   runHevyIncrementalAction,
 } from "@/app/actions";
+import { nextTrainingSplitForDate, splitFromWorkoutTitle } from "@/lib/training-split";
 
 function formatLb(kg?: number | null) {
   return kg ? `${kgToLb(kg).toFixed(1)} lb` : "--";
@@ -32,13 +32,6 @@ function statusClass(value?: number | null) {
   if (value >= 67) return "good";
   if (value >= 34) return "warn";
   return "bad";
-}
-
-function splitFromTitle(title?: string | null) {
-  const split = ["Push 1", "Pull 1", "Arms", "Legs", "Rest", "Push 2", "Pull 2"];
-  const normalized = title?.toLowerCase() ?? "";
-  const index = split.findIndex((day) => normalized.includes(day.toLowerCase()));
-  return index === -1 ? "Push 1" : split[(index + 1) % split.length];
 }
 
 function average(values: number[]) {
@@ -57,11 +50,6 @@ function trendTone(rate?: number | null) {
   return rate > 0 ? "warn" : "bad";
 }
 
-function chartHeight(value: number | null | undefined, goal: number) {
-  if (!value || !goal) return 14;
-  return Math.min(Math.max((value / goal) * 100, 10), 96);
-}
-
 function shortDate(date?: Date | null) {
   return date ? yyyyMmDd(date) : "--";
 }
@@ -76,6 +64,7 @@ export default async function DashboardPage({
   const today = startOfUtcDay(new Date());
   const monthStart = addUtcDays(today, -29);
   const trainingStart = addUtcDays(today, -89);
+  const plannedSplit = nextTrainingSplitForDate(new Date());
 
   const [nutrition, weights, whoop, workouts, sets, recommendations, integrations] = await Promise.all([
     prisma.dailyNutrition.findMany({
@@ -101,7 +90,7 @@ export default async function DashboardPage({
       take: 400,
     }),
     prisma.exerciseRecommendation.findMany({
-      where: { userId: user.id, status: "active" },
+      where: { userId: user.id, status: "active", splitDay: plannedSplit },
       orderBy: { createdAt: "desc" },
       take: 10,
     }),
@@ -127,7 +116,7 @@ export default async function DashboardPage({
     ? nutrition.filter((day) => day.proteinG >= proteinGoal).length
     : 0;
   const latestWhoop = [...whoop].reverse().find((day) => day.recoveryScore || day.strain || day.sleepPerformance);
-  const nextSplit = recommendations[0]?.splitDay ?? splitFromTitle(workouts[0]?.title);
+  const nextSplit = plannedSplit;
   const weeklyVolumeLb = sets
     .filter((set) => set.performedAt >= addUtcDays(today, -6))
     .reduce((sum, set) => sum + kgToLb(set.volumeKg ?? 0), 0);
@@ -213,7 +202,19 @@ export default async function DashboardPage({
   const topExercises = Array.from(exerciseMap.values())
     .sort((a, b) => b.sessions.size - a.sessions.size)
     .slice(0, 5);
-  const primaryRecommendation = recommendations[0];
+  const matchingWorkout = workouts.find((workout) => splitFromWorkoutTitle(workout.title) === nextSplit) ?? workouts[0];
+  const exerciseOrder = new Map<string, number>();
+  for (const set of sets.filter((set) => set.workoutId === matchingWorkout?.id)) {
+    const templateKey = set.exerciseTemplateId ?? set.exerciseTitle;
+    exerciseOrder.set(templateKey, Math.min(exerciseOrder.get(templateKey) ?? Number.MAX_SAFE_INTEGER, set.exerciseIndex));
+    exerciseOrder.set(set.exerciseTitle, Math.min(exerciseOrder.get(set.exerciseTitle) ?? Number.MAX_SAFE_INTEGER, set.exerciseIndex));
+  }
+  const orderedRecommendations = [...recommendations].sort((a, b) => {
+    const aOrder = exerciseOrder.get(a.exerciseTemplateId ?? a.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
+    const bOrder = exerciseOrder.get(b.exerciseTemplateId ?? b.exerciseTitle) ?? Number.MAX_SAFE_INTEGER;
+    return aOrder - bOrder || a.exerciseTitle.localeCompare(b.exerciseTitle);
+  });
+  const primaryRecommendation = orderedRecommendations[0];
 
   return (
     <AppFrame active="overview">
@@ -253,8 +254,8 @@ export default async function DashboardPage({
         <section className="glass-card training-visual">
           <div className="training-visual-content">
             <div className="training-visual-title">
-              <span className="session-badge">Recommended Session</span>
-              <h2>{nextSplit === "Rest" ? "Recovery Day Protocol" : `${nextSplit}: Hypertrophy Focus`}</h2>
+            <span className="session-badge">Next Session</span>
+            <h2>{nextSplit === "Rest" ? "Recovery Day Protocol" : nextSplit}</h2>
             </div>
             <div className="training-visual-bottom">
               <div>
@@ -339,20 +340,7 @@ export default async function DashboardPage({
           className="span-4"
           meta={<StatusPill>{calorieAdherence}/30 kcal, {proteinAdherence}/30 protein</StatusPill>}
         >
-          <div className="mini-chart-bars" aria-label="30 day calorie and protein density">
-            {nutritionPoints.slice(-12).map((point, index) => (
-              <span
-                className={index === 11 ? "active" : ""}
-                key={point.label}
-                style={
-                  {
-                    height: `${chartHeight(point.values.calories, user.calorieGoal)}%`,
-                    "--protein-height": `${chartHeight(point.values.protein, proteinGoal ?? 1)}%`,
-                  } as CSSProperties
-                }
-              />
-            ))}
-          </div>
+          <NutritionDensityChart points={nutritionPoints} calorieGoal={user.calorieGoal} proteinGoal={proteinGoal ?? undefined} title="Daily intake density" />
           <div className="compact-row">
             <span>MTD Avg</span>
             <b>{avgCalories ? `${Math.round(avgCalories).toLocaleString()} kcal` : "--"}</b>
@@ -382,7 +370,7 @@ export default async function DashboardPage({
         >
           <SectionHeader eyebrow="Next workout" title={nextSplit} />
           <div className="target-list">
-            {recommendations.slice(0, 5).map((rec) => (
+            {orderedRecommendations.slice(0, 5).map((rec) => (
               <article className="target-card" key={rec.id}>
                 <div>
                   <strong>{rec.exerciseTitle}</strong>

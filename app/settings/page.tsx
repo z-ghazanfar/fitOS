@@ -405,7 +405,7 @@ export default async function SettingsPage() {
           </div>
         </Panel>
 
-        <form id="nutrition-import" className="panel-card form-stack settings-panel span-6" action={importNutritionCsvAction} encType="multipart/form-data">
+        <form id="nutrition-import" className="panel-card form-stack settings-panel span-6" action={importNutritionCsvAction}>
           <div className="section-title">
             <div>
               <p className="eyebrow">CSV Import</p>
@@ -427,7 +427,7 @@ export default async function SettingsPage() {
           <button type="submit">Import Nutrition History</button>
         </form>
 
-        <form id="weight-import" className="panel-card form-stack settings-panel span-6" action={importWeightCsvAction} encType="multipart/form-data">
+        <form id="weight-import" className="panel-card form-stack settings-panel span-6" action={importWeightCsvAction}>
           <div className="section-title">
             <div>
               <p className="eyebrow">CSV Import</p>

@@ -1,6 +1,5 @@
-import type { CSSProperties } from "react";
 import { AppFrame } from "@/app/components/app-frame";
-import { InteractiveChart } from "@/app/components/interactive-chart";
+import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
 import { CommandHeader, EmptyState, MacroBar, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
@@ -8,11 +7,6 @@ import { addUtcDays, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 
 function formatMacro(value?: number | null) {
   return `${Math.round(value ?? 0)}g`;
-}
-
-function chartHeight(value: number | null | undefined, goal: number) {
-  if (!value || !goal) return 12;
-  return Math.min(Math.max((value / goal) * 100, 10), 96);
 }
 
 function deltaTone(value: number) {
@@ -121,20 +115,7 @@ export default async function NutritionPage({
 
       <section className="content-grid" style={{ marginTop: 18 }}>
         <Panel className="wide" title="Caloric & Protein Stability" eyebrow="30-Day Performance Trend">
-          <div className="mini-chart-bars" aria-label="30 day nutrition trend">
-            {chartPoints.slice(-14).map((point, index) => (
-              <span
-                className={index === 13 ? "active" : ""}
-                key={point.label}
-                style={
-                  {
-                    height: `${chartHeight(point.values.calories, user.calorieGoal)}%`,
-                    "--protein-height": `${chartHeight(point.values.protein, proteinGoal || 1)}%`,
-                  } as CSSProperties
-                }
-              />
-            ))}
-          </div>
+          <NutritionDensityChart points={chartPoints} calorieGoal={user.calorieGoal} proteinGoal={proteinGoal || undefined} title="Caloric and protein stability" />
           <InteractiveChart
             title="Calories and protein"
             points={chartPoints}

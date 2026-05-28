@@ -1191,14 +1191,14 @@ label {
   gap: 28px;
 }
 
-.energy-card strong {
+.energy-card > div:first-child > strong {
   display: block;
   margin: 12px 0;
   font-size: 50px;
   line-height: 1;
 }
 
-.energy-card small {
+.energy-card > div:first-child > small {
   color: var(--muted);
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 18px;
@@ -1812,7 +1812,7 @@ code {
     padding: 22px;
   }
 
-  .energy-card strong {
+  .energy-card > div:first-child > strong {
     font-size: 40px;
   }
 

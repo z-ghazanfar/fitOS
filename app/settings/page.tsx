@@ -55,7 +55,7 @@ function actionSchema(baseUrl: string) {
             operationId: "setDailyNutritionTotal",
             summary: "Set the full daily nutrition total for the private fitness dashboard.",
             description:
-              "After estimating a meal in chat, update the conversational running total and send the full current daily total here. This operation overwrites the dashboard total for the day, so repeated calls with the same values are safe and do not double-count. Keep meal breakdowns in ChatGPT; send only calories, protein, carbs, and fat totals.",
+              "After estimating food in chat, send the full current daily total. This overwrites the dashboard total, so repeated calls with the same values are safe. Keep meal details in ChatGPT; send only calories, protein, carbs, and fat.",
             security: [{ ActionSecret: [] }],
             "x-openai-isConsequential": true,
             requestBody: {

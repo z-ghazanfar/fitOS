@@ -1400,6 +1400,40 @@ label {
   background: var(--primary);
 }
 
+.nutrition-range-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.nutrition-range-summary div {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.nutrition-range-summary span,
+.nutrition-range-summary small {
+  display: block;
+  color: var(--muted);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.nutrition-range-summary strong {
+  display: block;
+  margin: 4px 0 2px;
+  color: var(--text);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: clamp(16px, 1.5vw, 22px);
+  line-height: 1.15;
+}
+
 .chart-stage {
   position: relative;
   min-width: 0;
@@ -1838,6 +1872,10 @@ code {
   .chart-toolbar {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .nutrition-range-summary {
+    grid-template-columns: 1fr;
   }
 
   .interactive-chart {

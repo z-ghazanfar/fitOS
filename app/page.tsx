@@ -59,6 +59,7 @@ export default async function DashboardPage({
   const params = await searchParams;
   const today = startOfUtcDay(new Date());
   const monthStart = addUtcDays(today, -29);
+  const weekStart = addUtcDays(today, -6);
   const trainingStart = addUtcDays(today, -89);
 
   const [nutrition, weights, whoop, workouts, sets, recommendations] = await Promise.all([
@@ -100,20 +101,14 @@ export default async function DashboardPage({
   const todayNutrition = nutrition.find((day) => yyyyMmDd(day.date) === yyyyMmDd(today));
   const calorieProgress = ((todayNutrition?.calories ?? 0) / user.calorieGoal) * 100;
   const proteinProgress = proteinGoal ? ((todayNutrition?.proteinG ?? 0) / proteinGoal) * 100 : 0;
-  const calorieAdherence = nutrition.filter(
-    (day) => day.calories >= user.calorieGoal * 0.9 && day.calories <= user.calorieGoal * 1.1,
-  ).length;
-  const proteinAdherence = proteinGoal
-    ? nutrition.filter((day) => day.proteinG >= proteinGoal).length
-    : 0;
   const latestWhoop = [...whoop].reverse().find((day) => day.recoveryScore || day.strain || day.sleepPerformance);
   const weeklyVolumeLb = sets
-    .filter((set) => set.performedAt >= addUtcDays(today, -6))
+    .filter((set) => set.performedAt >= weekStart)
     .reduce((sum, set) => sum + kgToLb(set.volumeKg ?? 0), 0);
   const recentWorkouts = workouts.slice(0, 4);
   const nutritionByDate = new Map(nutrition.map((day) => [yyyyMmDd(day.date), day]));
-  const nutritionPoints = Array.from({ length: 30 }, (_, index) => {
-    const date = addUtcDays(monthStart, index);
+  const nutritionPoints = Array.from({ length: 7 }, (_, index) => {
+    const date = addUtcDays(weekStart, index);
     const record = nutritionByDate.get(yyyyMmDd(date));
     return {
       label: yyyyMmDd(date),
@@ -339,13 +334,14 @@ export default async function DashboardPage({
           eyebrow="Nutrition Density"
           title="Daily Intake Log"
           className="span-4"
-          meta={<StatusPill>{calorieAdherence}/30 kcal, {proteinAdherence}/30 protein</StatusPill>}
         >
-          <NutritionDensityChart points={nutritionPoints} calorieGoal={user.calorieGoal} proteinGoal={proteinGoal ?? undefined} title="Daily intake density" />
-          <div className="compact-row">
-            <span>MTD Avg</span>
-            <b>{avgCalories ? `${Math.round(avgCalories).toLocaleString()} kcal` : "--"}</b>
-          </div>
+          <NutritionDensityChart
+            points={nutritionPoints}
+            calorieGoal={user.calorieGoal}
+            proteinGoal={proteinGoal ?? undefined}
+            title="Daily intake density"
+            defaultRangeDays={7}
+          />
         </Panel>
 
         <Panel eyebrow="Mass Trend" title="7-Day Moving Avg" className="span-4" meta={<StatusPill tone="blue">{formatLb(latestWeightKg)}</StatusPill>}>

@@ -64,6 +64,10 @@ function formatValue(value: number, series: SeriesConfig) {
   return `${value.toFixed(decimals)}${series.unit ? ` ${series.unit}` : ""}`;
 }
 
+function averageValue(values: number[]) {
+  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+}
+
 function domainFor(series: SeriesConfig, points: ChartPoint[]) {
   if (series.domain) return series.domain;
   const values = points.map((point) => point.values[series.key]).filter((value): value is number => value != null);
@@ -280,21 +284,41 @@ export function NutritionDensityChart({
   calorieGoal,
   proteinGoal,
   title = "Nutrition density",
+  defaultRangeDays = 30,
+  showRangeToggle = false,
 }: {
   points: ChartPoint[];
   calorieGoal: number;
   proteinGoal?: number;
   title?: string;
+  defaultRangeDays?: 7 | 30 | 90;
+  showRangeToggle?: boolean;
 }) {
+  const [rangeDays, setRangeDays] = useState(defaultRangeDays);
+  const visiblePoints = useMemo(() => points.slice(-rangeDays), [points, rangeDays]);
+  const summary = useMemo(() => {
+    const calorieValues = visiblePoints.map((point) => point.values.calories).filter((value): value is number => value != null);
+    const proteinValues = visiblePoints.map((point) => point.values.protein).filter((value): value is number => value != null);
+    const loggedDays = visiblePoints.filter((point) => point.values.calories != null || point.values.protein != null).length;
+    const averageCalories = averageValue(calorieValues);
+    const averageProtein = averageValue(proteinValues);
+
+    return {
+      loggedDays,
+      totalDays: visiblePoints.length,
+      averageCalories,
+      averageProtein,
+    };
+  }, [visiblePoints]);
   const data = useMemo(
     () =>
-      points.slice(-30).map((point) => ({
+      visiblePoints.map((point) => ({
         label: point.label,
         detail: point.detail,
         calories: point.values.calories,
         protein: point.values.protein,
       })),
-    [points],
+    [visiblePoints],
   );
   const isEmpty = !data.some((point) => point.calories != null || point.protein != null);
 
@@ -305,15 +329,50 @@ export function NutritionDensityChart({
           <span style={{ "--series-color": "#b4c5ff" } as CSSProperties}>Calories</span>
           <span style={{ "--series-color": "#4edea3" } as CSSProperties}>Protein</span>
         </div>
+        {showRangeToggle ? (
+          <div className="range-toggle" aria-label={`${title} range`}>
+            {rangeOptions.map((option) => (
+              <button
+                key={option.days}
+                className={rangeDays === option.days ? "active" : ""}
+                type="button"
+                onClick={() => setRangeDays(option.days)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+      <div className="nutrition-range-summary" aria-label={`${title} averages`}>
+        <div>
+          <span>Avg Calories</span>
+          <strong>{summary.averageCalories == null ? "--" : `${Math.round(summary.averageCalories).toLocaleString()} kcal`}</strong>
+        </div>
+        <div>
+          <span>Avg Protein</span>
+          <strong>{summary.averageProtein == null ? "--" : `${Math.round(summary.averageProtein)}g`}</strong>
+        </div>
+        <div>
+          <span>Logged Days</span>
+          <strong>
+            {summary.loggedDays}/{summary.totalDays}
+          </strong>
+          <small>Days in selected range</small>
+        </div>
       </div>
       <div className="chart-stage polished-chart nutrition-density-chart" role="img" aria-label={title}>
         {isEmpty ? <div className="chart-empty">No nutrition data in this range</div> : null}
         <ResponsiveContainer width="100%" height={300}>
-          <ComposedChart data={data} margin={{ top: 14, right: 4, bottom: 8, left: 2 }}>
+          <ComposedChart data={data} barCategoryGap="36%" barGap={3} margin={{ top: 14, right: 12, bottom: 8, left: 2 }}>
             <defs>
               <linearGradient id="nutrition-calories" x1="0" x2="0" y1="0" y2="1">
                 <stop offset="0%" stopColor="#b4c5ff" stopOpacity="0.62" />
                 <stop offset="100%" stopColor="#b4c5ff" stopOpacity="0.12" />
+              </linearGradient>
+              <linearGradient id="nutrition-protein" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="#4edea3" stopOpacity="0.72" />
+                <stop offset="100%" stopColor="#4edea3" stopOpacity="0.14" />
               </linearGradient>
             </defs>
             <CartesianGrid stroke="rgba(255,255,255,0.075)" strokeDasharray="3 9" vertical={false} />
@@ -333,7 +392,17 @@ export function NutritionDensityChart({
               tick={{ fill: "rgba(232,231,234,0.46)", fontSize: 11, fontFamily: "JetBrains Mono" }}
               allowDecimals={false}
             />
-            <YAxis yAxisId="protein" hide domain={[0, Math.max((proteinGoal ?? 1) * 1.35, 1)]} />
+            <YAxis
+              yAxisId="protein"
+              orientation="right"
+              axisLine={false}
+              tickLine={false}
+              domain={[0, Math.max((proteinGoal ?? 1) * 1.35, 1)]}
+              tick={{ fill: "rgba(78,222,163,0.72)", fontSize: 11, fontFamily: "JetBrains Mono" }}
+              tickFormatter={(value) => `${Math.round(Number(value))}g`}
+              allowDecimals={false}
+              width={46}
+            />
             <Tooltip
               content={
                 <CustomTooltip
@@ -352,15 +421,12 @@ export function NutritionDensityChart({
               <ReferenceLine y={proteinGoal} yAxisId="protein" stroke="rgba(78,222,163,0.5)" strokeDasharray="6 8" strokeWidth={1.2} />
             ) : null}
             <Bar yAxisId="calories" dataKey="calories" fill="url(#nutrition-calories)" radius={[4, 4, 0, 0]} maxBarSize={34} isAnimationActive={false} />
-            <Line
+            <Bar
               yAxisId="protein"
-              type="monotone"
               dataKey="protein"
-              stroke="#4edea3"
-              strokeWidth={2.6}
-              dot={false}
-              activeDot={{ r: 4, strokeWidth: 2, fill: "#09090b" }}
-              connectNulls
+              fill="url(#nutrition-protein)"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={18}
               isAnimationActive={false}
             />
           </ComposedChart>

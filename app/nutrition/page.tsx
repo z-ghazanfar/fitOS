@@ -1,5 +1,5 @@
 import { AppFrame } from "@/app/components/app-frame";
-import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
+import { NutritionDensityChart } from "@/app/components/interactive-chart";
 import { CommandHeader, MacroBar, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
@@ -22,7 +22,7 @@ export default async function NutritionPage({
   const user = await requireUser();
   const params = await searchParams;
   const today = startOfUtcDay(new Date());
-  const monthStart = addUtcDays(today, -29);
+  const trendStart = addUtcDays(today, -89);
   const latestWeight = await prisma.bodyWeightLog.findFirst({
     where: { userId: user.id, source: { not: "whoop_body_measurement" } },
     orderBy: { measuredAt: "desc" },
@@ -35,15 +35,15 @@ export default async function NutritionPage({
 
   const [dailyNutrition] = await Promise.all([
     prisma.dailyNutrition.findMany({
-      where: { userId: user.id, date: { gte: monthStart } },
+      where: { userId: user.id, date: { gte: trendStart } },
       orderBy: { date: "asc" },
     }),
   ]);
 
   const nutritionByDate = new Map(dailyNutrition.map((day) => [yyyyMmDd(day.date), day]));
   const todayNutrition = nutritionByDate.get(yyyyMmDd(today));
-  const chartPoints = Array.from({ length: 30 }, (_, index) => {
-    const date = addUtcDays(monthStart, index);
+  const chartPoints = Array.from({ length: 90 }, (_, index) => {
+    const date = addUtcDays(trendStart, index);
     const record = nutritionByDate.get(yyyyMmDd(date));
     return {
       label: yyyyMmDd(date),
@@ -109,15 +109,13 @@ export default async function NutritionPage({
       </section>
 
       <section className="content-grid" style={{ marginTop: 18 }}>
-        <Panel className="wide" title="Caloric & Protein Stability" eyebrow="30-Day Performance Trend">
-          <NutritionDensityChart points={chartPoints} calorieGoal={user.calorieGoal} proteinGoal={proteinGoal || undefined} title="Caloric and protein stability" />
-          <InteractiveChart
-            title="Calories and protein"
+        <Panel className="wide" title="Caloric & Protein Stability" eyebrow="Nutrition Performance Trend">
+          <NutritionDensityChart
             points={chartPoints}
-            series={[
-              { key: "calories", label: "Calories", color: "#b4c5ff", unit: "kcal", goal: user.calorieGoal },
-              { key: "protein", label: "Protein", color: "#4edea3", unit: "g", goal: proteinGoal || undefined },
-            ]}
+            calorieGoal={user.calorieGoal}
+            proteinGoal={proteinGoal || undefined}
+            title="Caloric and protein stability"
+            showRangeToggle
           />
         </Panel>
 

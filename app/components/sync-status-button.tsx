@@ -4,16 +4,30 @@ import { useState } from "react";
 
 type SyncState = "idle" | "syncing" | "synced" | "error";
 
+type SyncResponse = {
+  result?: Record<string, unknown>;
+  error?: string;
+};
+
 export function SyncStatusButton() {
   const [state, setState] = useState<SyncState>("idle");
+  const [message, setMessage] = useState<string>("");
 
   async function syncNow() {
     setState("syncing");
+    setMessage("");
     try {
       const response = await fetch("/api/sync/all?force=1", { method: "POST" });
-      if (!response.ok) throw new Error("Sync failed");
+      const body = (await response.json().catch(() => null)) as SyncResponse | null;
+      const providerErrors = Object.entries(body?.result ?? {})
+        .filter(([key, value]) => key.endsWith("Error") && typeof value === "string")
+        .map(([, value]) => String(value));
+      if (!response.ok || providerErrors.length) {
+        throw new Error(providerErrors[0] ?? body?.error ?? "Sync failed");
+      }
       setState("synced");
-    } catch {
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Sync failed");
       setState("error");
     }
   }
@@ -28,7 +42,7 @@ export function SyncStatusButton() {
           : "Sync Status";
 
   return (
-    <button className={`sync-status ${state}`} type="button" onClick={syncNow} disabled={state === "syncing"}>
+    <button className={`sync-status ${state}`} type="button" onClick={syncNow} disabled={state === "syncing"} title={message || undefined}>
       <span className="material-symbols-outlined" aria-hidden="true">
         sync
       </span>

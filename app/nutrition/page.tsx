@@ -3,7 +3,8 @@ import { NutritionDensityChart } from "@/app/components/interactive-chart";
 import { CommandHeader, MacroBar, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, displayDate, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { addUtcDays, displayDate, kgToLb, yyyyMmDd } from "@/lib/dates";
+import { nutritionDateFromKey, nutritionDateKey } from "@/lib/nutrition";
 
 function formatMacro(value?: number | null) {
   return `${Math.round(value ?? 0)}g`;
@@ -21,7 +22,7 @@ export default async function NutritionPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const today = startOfUtcDay(new Date());
+  const today = nutritionDateFromKey(nutritionDateKey(new Date()));
   const trendStart = addUtcDays(today, -89);
   const latestWeight = await prisma.bodyWeightLog.findFirst({
     where: { userId: user.id, source: { not: "whoop_body_measurement" } },

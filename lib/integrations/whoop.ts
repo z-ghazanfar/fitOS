@@ -118,7 +118,7 @@ async function getAccessToken(userId: string) {
   }
 
   if (!token.refreshTokenEncrypted) {
-    return decryptSecret(token.accessTokenEncrypted);
+    throw new Error("WHOOP authorization expired. Reconnect WHOOP in Settings.");
   }
 
   const { clientId, clientSecret } = whoopConfig();

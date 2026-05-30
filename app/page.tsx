@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, displayDate, displayDateTime, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { addUtcDays, displayDate, displayDateTime, kgToLb, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
 import { AppFrame } from "@/app/components/app-frame";
 import {
@@ -14,6 +14,7 @@ import {
 import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
 import { generateRecommendationsAction } from "@/app/actions";
 import { nextTrainingSplitAfterWorkoutTitle, splitFromWorkoutTitle } from "@/lib/training-split";
+import { nutritionDateFromKey, nutritionDateKey } from "@/lib/nutrition";
 
 function formatLb(kg?: number | null) {
   return kg ? `${kgToLb(kg).toFixed(1)} lb` : "--";
@@ -57,7 +58,7 @@ export default async function DashboardPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  const today = startOfUtcDay(new Date());
+  const today = nutritionDateFromKey(nutritionDateKey(new Date()));
   const monthStart = addUtcDays(today, -29);
   const weekStart = addUtcDays(today, -6);
   const trainingStart = addUtcDays(today, -89);

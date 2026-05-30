@@ -364,7 +364,7 @@ export function NutritionDensityChart({
       <div className="chart-stage polished-chart nutrition-density-chart" role="img" aria-label={title}>
         {isEmpty ? <div className="chart-empty">No nutrition data in this range</div> : null}
         <ResponsiveContainer width="100%" height={300}>
-          <ComposedChart data={data} barCategoryGap="36%" barGap={3} margin={{ top: 14, right: 12, bottom: 8, left: 2 }}>
+          <ComposedChart data={data} barCategoryGap="12%" barGap={4} margin={{ top: 14, right: 12, bottom: 8, left: 2 }}>
             <defs>
               <linearGradient id="nutrition-calories" x1="0" x2="0" y1="0" y2="1">
                 <stop offset="0%" stopColor="#b4c5ff" stopOpacity="0.62" />
@@ -420,13 +420,13 @@ export function NutritionDensityChart({
             {proteinGoal ? (
               <ReferenceLine y={proteinGoal} yAxisId="protein" stroke="rgba(78,222,163,0.5)" strokeDasharray="6 8" strokeWidth={1.2} />
             ) : null}
-            <Bar yAxisId="calories" dataKey="calories" fill="url(#nutrition-calories)" radius={[4, 4, 0, 0]} maxBarSize={34} isAnimationActive={false} />
+            <Bar yAxisId="calories" dataKey="calories" fill="url(#nutrition-calories)" radius={[4, 4, 0, 0]} maxBarSize={30} isAnimationActive={false} />
             <Bar
               yAxisId="protein"
               dataKey="protein"
               fill="url(#nutrition-protein)"
               radius={[4, 4, 0, 0]}
-              maxBarSize={18}
+              maxBarSize={30}
               isAnimationActive={false}
             />
           </ComposedChart>

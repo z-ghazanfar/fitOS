@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="WHOOP">
+  <rect width="128" height="128" fill="none"/>
   <circle cx="64" cy="64" r="58" fill="#000"/>
-  <path d="M30 49h13.5l11.2 39H41.3L30 49Z" fill="#fff"/>
-  <path d="M62.6 88h-14l20-70h14l-20 70Z" fill="#fff"/>
-  <path d="M75.9 88 64.7 49h13.4l5.3 18.4L91 49h14L90.3 88H75.9Z" fill="#fff"/>
+  <path d="M30 49h12.8l10.6 36.5H40.6L30 49Z" fill="#fff"/>
+  <path d="M61.9 91.5H48.5L68.4 36.5h13.4L61.9 91.5Z" fill="#fff"/>
+  <path d="M75.8 91.5 63.8 56h12.7l6.7 20.8L92.1 36.5h13.6L91.2 91.5H75.8Z" fill="#fff"/>
 </svg>

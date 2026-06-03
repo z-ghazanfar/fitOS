@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="WHOOP">
+  <circle cx="64" cy="64" r="58" fill="#000"/>
+  <path d="M30 49h13.5l11.2 39H41.3L30 49Z" fill="#fff"/>
+  <path d="M62.6 88h-14l20-70h14l-20 70Z" fill="#fff"/>
+  <path d="M75.9 88 64.7 49h13.4l5.3 18.4L91 49h14L90.3 88H75.9Z" fill="#fff"/>
+</svg>

@@ -217,6 +217,11 @@ button.warning,
   text-transform: none;
 }
 
+.sync-status-wrap {
+  display: grid;
+  gap: 6px;
+}
+
 .sync-status .material-symbols-outlined {
   color: var(--primary);
 }
@@ -231,6 +236,14 @@ button.warning,
 
 .sync-status.error {
   color: #ffc6c0;
+}
+
+.sync-status-message {
+  margin: 0;
+  padding: 0 14px 6px 48px;
+  color: #ffc6c0;
+  font-size: 12px;
+  line-height: 1.45;
 }
 
 .nav-button {
@@ -1543,33 +1556,15 @@ label {
 }
 
 .integration-logo {
-  font-family: Geist, sans-serif;
-  font-size: 10px;
-  font-weight: 900;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
 }
 
-.whoop-logo {
-  color: #050505;
-  background: linear-gradient(135deg, #c8ff00, #2dff87);
-  border-color: rgba(200, 255, 0, 0.45);
-}
-
-.hevy-logo {
-  color: #f4f4f5;
-  background: linear-gradient(135deg, #111827, #323a49);
-  border-color: rgba(255, 255, 255, 0.16);
-}
-
-.apple-health-logo {
-  color: #ff4f70;
-  background: #f8f8fa;
-  border-color: rgba(255, 79, 112, 0.32);
-}
-
-.apple-health-logo .material-symbols-outlined {
-  font-size: 24px;
+.integration-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 @keyframes spin {

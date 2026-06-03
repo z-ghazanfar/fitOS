@@ -42,11 +42,18 @@ export function SyncStatusButton() {
           : "Sync Status";
 
   return (
-    <button className={`sync-status ${state}`} type="button" onClick={syncNow} disabled={state === "syncing"} title={message || undefined}>
-      <span className="material-symbols-outlined" aria-hidden="true">
-        sync
-      </span>
-      <span>{label}</span>
-    </button>
+    <div className="sync-status-wrap">
+      <button className={`sync-status ${state}`} type="button" onClick={syncNow} disabled={state === "syncing"} title={message || undefined}>
+        <span className="material-symbols-outlined" aria-hidden="true">
+          sync
+        </span>
+        <span>{label}</span>
+      </button>
+      {message ? (
+        <p className="sync-status-message" role={state === "error" ? "alert" : "status"}>
+          {message}
+        </p>
+      ) : null}
+    </div>
   );
 }

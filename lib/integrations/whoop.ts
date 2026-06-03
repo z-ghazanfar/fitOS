@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { IntegrationProvider } from "@prisma/client";
+import { IntegrationProvider, Prisma } from "@prisma/client";
 import { addUtcDays, startOfUtcDay } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret, encryptSecret, timingSafeEqualText } from "@/lib/security/crypto";
@@ -8,6 +8,7 @@ const apiBase = "https://api.prod.whoop.com/developer";
 const tokenUrl = "https://api.prod.whoop.com/oauth/oauth2/token";
 const authUrl = "https://api.prod.whoop.com/oauth/oauth2/auth";
 const scopes = [
+  "offline",
   "read:recovery",
   "read:cycles",
   "read:workout",
@@ -234,9 +235,11 @@ export async function syncWhoopBodyMeasurement(userId: string) {
   return body;
 }
 
-export async function syncWhoopRecentDailyMetrics(userId: string, days = 180) {
+export async function syncWhoopRecentDailyMetrics(userId: string, days = 180, options: { replaceWindow?: boolean } = {}) {
   const end = new Date();
   const start = addUtcDays(end, -days);
+  const startDay = startOfUtcDay(start);
+  const endDay = startOfUtcDay(end);
   const params = {
     start: start.toISOString(),
     end: end.toISOString(),
@@ -248,6 +251,29 @@ export async function syncWhoopRecentDailyMetrics(userId: string, days = 180) {
     fetchWhoopCollection<Record<string, unknown>>(userId, "/v2/cycle", params),
     fetchWhoopCollection<Record<string, unknown>>(userId, "/v2/activity/sleep", params),
   ]);
+
+  if (options.replaceWindow) {
+    await prisma.whoopDailyMetric.updateMany({
+      where: {
+        userId,
+        date: {
+          gte: startDay,
+          lte: endDay,
+        },
+      },
+      data: {
+        recoveryScore: null,
+        hrvMs: null,
+        restingHeartRate: null,
+        strain: null,
+        sleepPerformance: null,
+        sleepSeconds: null,
+        rawRecovery: Prisma.DbNull,
+        rawCycle: Prisma.DbNull,
+        rawSleep: Prisma.DbNull,
+      },
+    });
+  }
 
   for (const record of recoveries) {
     const date = recordDate(record);

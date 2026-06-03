@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
   directUrl = env("DIRECT_URL")
 }
 
@@ -15,19 +15,20 @@ enum IntegrationProvider {
 }
 
 model User {
-  id                String   @id @default(cuid())
-  email             String   @unique
-  passwordHash      String
-  bodyWeightLb      Float?
-  calorieGoal       Int      @default(3000)
-  proteinGoalPerLb  Float    @default(0.8)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id               String   @id @default(cuid())
+  email            String   @unique
+  passwordHash     String
+  bodyWeightLb     Float?
+  calorieGoal      Int      @default(3000)
+  proteinGoalPerLb Float    @default(0.8)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   integrationTokens       IntegrationToken[]
   dailyNutrition          DailyNutrition[]
   bodyWeightLogs          BodyWeightLog[]
   whoopDailyMetrics       WhoopDailyMetric[]
+  whoopWebhookEvents      WhoopWebhookEvent[]
   hevyWorkouts            HevyWorkout[]
   hevyExerciseSets        HevyExerciseSet[]
   exerciseRecommendations ExerciseRecommendation[]
@@ -70,12 +71,12 @@ model DailyNutrition {
 }
 
 model BodyWeightLog {
-  id        String   @id @default(cuid())
-  userId    String
+  id         String   @id @default(cuid())
+  userId     String
   measuredAt DateTime
-  weightKg  Float
-  source    String
-  createdAt DateTime @default(now())
+  weightKg   Float
+  source     String
+  createdAt  DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -84,21 +85,21 @@ model BodyWeightLog {
 }
 
 model WhoopDailyMetric {
-  id                String   @id @default(cuid())
-  userId            String
-  date              DateTime
-  recoveryScore     Float?
-  hrvMs             Float?
-  restingHeartRate  Int?
-  strain            Float?
-  sleepPerformance  Float?
-  sleepSeconds      Int?
-  weightKg          Float?
-  rawRecovery       Json?
-  rawCycle          Json?
-  rawSleep          Json?
+  id                 String   @id @default(cuid())
+  userId             String
+  date               DateTime
+  recoveryScore      Float?
+  hrvMs              Float?
+  restingHeartRate   Int?
+  strain             Float?
+  sleepPerformance   Float?
+  sleepSeconds       Int?
+  weightKg           Float?
+  rawRecovery        Json?
+  rawCycle           Json?
+  rawSleep           Json?
   rawBodyMeasurement Json?
-  updatedAt         DateTime @updatedAt
+  updatedAt          DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -106,20 +107,41 @@ model WhoopDailyMetric {
   @@index([userId, date])
 }
 
-model HevyWorkout {
-  id         String   @id @default(cuid())
-  userId     String
-  externalId String
-  title      String
-  routineId  String?
-  startTime  DateTime
-  endTime    DateTime?
-  updatedAtExternal DateTime?
-  raw        Json
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+model WhoopWebhookEvent {
+  id          String    @id @default(cuid())
+  userId      String
+  whoopUserId String?
+  traceId     String?   @unique
+  eventType   String
+  externalId  String
+  payload     Json
+  status      String    @default("pending")
+  attempts    Int       @default(0)
+  receivedAt  DateTime  @default(now())
+  processedAt DateTime?
+  error       String?
+  updatedAt   DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, receivedAt])
+  @@index([eventType])
+}
+
+model HevyWorkout {
+  id                String    @id @default(cuid())
+  userId            String
+  externalId        String
+  title             String
+  routineId         String?
+  startTime         DateTime
+  endTime           DateTime?
+  updatedAtExternal DateTime?
+  raw               Json
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   sets HevyExerciseSet[]
 
   @@unique([userId, externalId])
@@ -146,7 +168,7 @@ model HevyExerciseSet {
   estimatedOneRmKg   Float?
   createdAt          DateTime @default(now())
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   workout HevyWorkout @relation(fields: [workoutId], references: [id], onDelete: Cascade)
 
   @@unique([workoutId, exerciseIndex, setIndex])

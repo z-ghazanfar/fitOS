@@ -176,7 +176,9 @@ export default async function SettingsPage() {
           <div className="two-col">
             <article className="integration-card">
               <header>
-                <span className="integration-logo whoop-logo" aria-hidden="true">WHOOP</span>
+                <span className="integration-logo" aria-hidden="true">
+                  <img src="/logos/whoop.svg" alt="" />
+                </span>
                 <div>
                   <strong>WHOOP</strong>
                   <p className={connected.has(IntegrationProvider.WHOOP) ? "secondary-text" : "muted"}>
@@ -194,7 +196,9 @@ export default async function SettingsPage() {
 
             <article className="integration-card">
               <header>
-                <span className="integration-logo hevy-logo" aria-hidden="true">Hevy</span>
+                <span className="integration-logo" aria-hidden="true">
+                  <img src="/logos/hevy.svg" alt="" />
+                </span>
                 <div>
                   <strong>Hevy</strong>
                   <p className={connected.has(IntegrationProvider.HEVY) ? "secondary-text" : "primary-text"}>
@@ -214,8 +218,8 @@ export default async function SettingsPage() {
 
           <article className="integration-card">
             <header>
-              <span className="integration-logo apple-health-logo" aria-hidden="true">
-                <span className="material-symbols-outlined">favorite</span>
+              <span className="integration-logo" aria-hidden="true">
+                <img src="/logos/apple-health.svg" alt="" />
               </span>
               <div>
                 <strong>Apple Health</strong>
@@ -277,6 +281,7 @@ export default async function SettingsPage() {
           <p className="muted">Configure your host scheduler to call authenticated sync routes, or use Sync Status in the sidebar.</p>
           <div className="table-list">
             <code>POST /api/sync/whoop/daily</code>
+            <code>GET /api/sync/whoop/reconcile</code>
             <code>POST /api/sync/hevy/events</code>
             <code>POST /api/recommendations/generate</code>
           </div>

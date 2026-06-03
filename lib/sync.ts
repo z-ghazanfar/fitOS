@@ -26,7 +26,9 @@ export async function syncConnectedSources(userId: string, options: { force?: bo
       result.hevy = await syncHevyEvents(userId);
       result.recommendations = await generateRecommendations(userId);
     } catch (error) {
-      result.hevyError = error instanceof Error ? error.message : "Hevy sync failed.";
+      const message = error instanceof Error ? error.message : "Hevy sync failed.";
+      console.error("[sync] Hevy sync failed", { userId, message });
+      result.hevyError = message;
     }
   }
 
@@ -45,7 +47,9 @@ export async function syncConnectedSources(userId: string, options: { force?: bo
         },
       });
     } catch (error) {
-      result.whoopError = error instanceof Error ? error.message : "WHOOP sync failed.";
+      const message = error instanceof Error ? error.message : "WHOOP sync failed.";
+      console.error("[sync] WHOOP sync failed", { userId, message });
+      result.whoopError = message;
     }
   }
 

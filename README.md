@@ -74,12 +74,15 @@ Create a WHOOP developer app and set:
 - `WHOOP_REDIRECT_URI`
 
 For local development, the redirect URI should match `http://localhost:3000/api/whoop/callback`. For production, use your HTTPS domain. Then visit `/settings` and click `Connect WHOOP`.
+The OAuth flow requests the `offline` scope so FitOS receives a refresh token. If WHOOP was connected before this scope was added, reconnect WHOOP once from `/settings` so future syncs can refresh the access token automatically.
 
 WHOOP webhooks should point to:
 
 ```text
 POST https://your-domain.com/api/whoop/webhook
 ```
+
+Webhook events are stored, de-duplicated by `trace_id`, and reconciled by re-fetching the recent WHOOP window. Keep the daily reconciliation job enabled as a backstop because webhook delivery can be missed or arrive before related recovery data has finished processing.
 
 ### Hevy
 
@@ -166,6 +169,7 @@ For cloud hosting, run these on a scheduler with header `x-internal-secret: INTE
 
 ```text
 POST /api/sync/whoop/daily
+GET or POST /api/sync/whoop/reconcile
 POST /api/sync/hevy/events
 POST /api/recommendations/generate
 ```
@@ -176,11 +180,12 @@ The combined route is:
 GET or POST /api/sync/all?force=1&days=30
 ```
 
-This repo includes `vercel.json` with a daily Vercel Cron. Vercel Hobby currently only allows cron jobs once per day, so the app also calls `/api/sync/all` when the dashboard opens and skips work if sources were synced recently.
+This repo includes `vercel.json` with daily Vercel Cron jobs. Vercel Hobby cron jobs run at most once per day, so the app also calls `/api/sync/all` when the dashboard opens and skips work if sources were synced recently.
 
 Good defaults outside Vercel Hobby:
 
 - WHOOP daily: once per day after waking.
+- WHOOP webhook reconcile: once per day as a retry/backstop for pending webhook events.
 - Hevy events: every 2-4 hours.
 - Recommendations: after every Hevy sync.
 

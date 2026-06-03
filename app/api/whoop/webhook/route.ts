@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { IntegrationProvider } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
 import { verifyWhoopWebhookSignature } from "@/lib/integrations/whoop";
+import { reconcileWhoopWebhookEvents, recordWhoopWebhookEvent } from "@/lib/whoop-webhooks";
+
+type WhoopWebhookPayload = {
+  user_id?: number;
+  id?: string | number;
+  type?: string;
+  trace_id?: string;
+};
 
 export async function POST(request: NextRequest) {
   const rawBody = await request.text();
@@ -12,32 +18,34 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature." }, { status: 401 });
   }
 
-  const event = JSON.parse(rawBody) as {
-    user_id?: number;
-    id?: string | number;
-    type?: string;
-    trace_id?: string;
-  };
-  const user = await prisma.user.findFirstOrThrow({ orderBy: { createdAt: "asc" } });
+  let payload: WhoopWebhookPayload;
 
-  await prisma.syncState.upsert({
-    where: {
-      userId_provider: {
-        userId: user.id,
-        provider: IntegrationProvider.WHOOP,
-      },
-    },
-    update: {
-      lastSyncedAt: new Date(),
-      metadata: event as never,
-    },
-    create: {
-      userId: user.id,
-      provider: IntegrationProvider.WHOOP,
-      lastSyncedAt: new Date(),
-      metadata: event as never,
-    },
-  });
+  try {
+    payload = JSON.parse(rawBody) as WhoopWebhookPayload;
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
 
-  return NextResponse.json({ ok: true });
+  const { event, shouldReconcile } = await recordWhoopWebhookEvent(payload);
+  let reconciliation: unknown = null;
+  let reconciliationError: string | null = null;
+
+  if (shouldReconcile) {
+    try {
+      reconciliation = await reconcileWhoopWebhookEvents(event.userId, { days: 14 });
+    } catch (error) {
+      reconciliationError = error instanceof Error ? error.message : "WHOOP reconciliation failed.";
+    }
+  }
+
+  return NextResponse.json(
+    {
+      ok: true,
+      eventId: event.id,
+      status: event.status,
+      reconciliation,
+      reconciliationError,
+    },
+    { status: 202 },
+  );
 }

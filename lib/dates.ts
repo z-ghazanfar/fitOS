@@ -13,6 +13,19 @@ export function yyyyMmDd(input: Date): string {
   return input.toISOString().slice(0, 10);
 }
 
+export const appTimeZone = "America/New_York";
+
+export function localDateKey(input: Date, timeZone = appTimeZone): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    day: "2-digit",
+    month: "2-digit",
+    timeZone,
+    year: "numeric",
+  }).formatToParts(input);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 function ordinalSuffix(day: number) {
   if (day >= 11 && day <= 13) return "th";
   switch (day % 10) {

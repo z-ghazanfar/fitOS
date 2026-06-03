@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { kgToLb, lbToKg } from "@/lib/dates";
+import { kgToLb, lbToKg, localDateKey } from "@/lib/dates";
 import { nextTrainingSplitAfterWorkoutTitle } from "@/lib/training-split";
 
 export function nextSplitDay(lastWorkoutTitle?: string | null) {
@@ -68,7 +68,7 @@ export async function generateRecommendations(userId: string) {
   for (const [, sets] of grouped) {
     const exposures = new Map<string, typeof sets>();
     for (const set of sets) {
-      const dayKey = set.performedAt.toISOString().slice(0, 10);
+      const dayKey = localDateKey(set.performedAt);
       exposures.set(dayKey, [...(exposures.get(dayKey) ?? []), set]);
     }
 

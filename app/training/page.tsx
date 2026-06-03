@@ -3,7 +3,7 @@ import { TrainingCommandCenter } from "@/app/components/training-command-center"
 import { CommandHeader } from "@/app/components/ui-primitives";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, displayDate, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { addUtcDays, appTimeZone, displayDate, kgToLb, localDateKey, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { nextTrainingSplitAfterWorkoutTitle, splitFromWorkoutTitle } from "@/lib/training-split";
 
 function formatLiftLb(kg?: number | null) {
@@ -105,7 +105,7 @@ export default async function TrainingPage({
       targetPrescription: `${rec.targetSets} x ${rec.targetRepsMin}-${rec.targetRepsMax}`,
       rationale: rec.rationale,
       bestOneRm: bestOneRmKg ? `${formatLiftLb(bestOneRmKg)} e1RM` : "--",
-      lastSessionDate: latestSets[0] ? displayDate(latestSets[0].performedAt, { includeYear: true }) : "--",
+      lastSessionDate: latestSets[0] ? displayDate(latestSets[0].performedAt, { includeYear: true, timeZone: appTimeZone }) : "--",
       strategy: strategyFromRationale(rec.rationale),
       sets: latestSets.map((set) => ({
         id: set.id,
@@ -133,9 +133,9 @@ export default async function TrainingPage({
       latestReps: 0,
       latestSets: 0,
     };
-    current.sessions.add(yyyyMmDd(set.performedAt));
+    current.sessions.add(localDateKey(set.performedAt));
     current.bestOneRm = Math.max(current.bestOneRm, set.estimatedOneRmKg ?? 0);
-    if (current.latestSets === 0 || yyyyMmDd(set.performedAt) === yyyyMmDd(sets[0]?.performedAt ?? set.performedAt)) {
+    if (current.latestSets === 0 || localDateKey(set.performedAt) === localDateKey(sets[0]?.performedAt ?? set.performedAt)) {
       current.lastWeight = set.weightKg;
       current.latestReps += set.reps ?? 0;
       current.latestSets += 1;
@@ -160,7 +160,7 @@ export default async function TrainingPage({
     return {
       id: workout.id,
       title: workout.title,
-      date: displayDate(workout.startTime, { includeYear: true }),
+      date: displayDate(workout.startTime, { includeYear: true, timeZone: appTimeZone }),
       duration: durationMinutes(workout.startTime, workout.endTime),
       volume: volume ? `${Math.round(volume).toLocaleString()} lb` : "--",
       exerciseCount: exercises.size,
@@ -169,7 +169,7 @@ export default async function TrainingPage({
 
   const workoutsByDate = new Map<string, { count: number; volume: number }>();
   for (const workout of workouts) {
-    const date = yyyyMmDd(workout.startTime);
+    const date = localDateKey(workout.startTime);
     const volume = (setsByWorkout.get(workout.id) ?? []).reduce((sum, set) => sum + kgToLb(set.volumeKg ?? 0), 0);
     const current = workoutsByDate.get(date) ?? { count: 0, volume: 0 };
     current.count += 1;
@@ -201,7 +201,7 @@ export default async function TrainingPage({
         workoutLogs={workoutLogs}
         heatmapDays={heatmapDays}
         topExercises={topExercises}
-        lastMatchingWorkout={matchingWorkout ? displayDate(matchingWorkout.startTime, { includeYear: true }) : undefined}
+        lastMatchingWorkout={matchingWorkout ? displayDate(matchingWorkout.startTime, { includeYear: true, timeZone: appTimeZone }) : undefined}
       />
     </AppFrame>
   );

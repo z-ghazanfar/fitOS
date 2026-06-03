@@ -5,3 +5,9 @@ node_modules
 dist
 coverage
 *.log
+
+# Local Codex/agent workspace artifacts
+.agents/
+AGENTS.md.disabled
+skills-lock.json
+stitch_fitos_command_center/

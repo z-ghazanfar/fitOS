@@ -1,6 +1,6 @@
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, displayDate, displayDateTime, kgToLb, yyyyMmDd } from "@/lib/dates";
+import { addUtcDays, appTimeZone, displayDate, displayDateTime, kgToLb, localDateKey, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
 import { AppFrame } from "@/app/components/app-frame";
 import {
@@ -48,7 +48,7 @@ function trendTone(rate?: number | null) {
 }
 
 function shortDate(date?: Date | null) {
-  return date ? displayDate(date) : "--";
+  return date ? displayDate(date, { timeZone: appTimeZone }) : "--";
 }
 
 export default async function DashboardPage({
@@ -174,14 +174,14 @@ export default async function DashboardPage({
       latestReps: 0,
       latestSets: 0,
     };
-    current.sessions.add(yyyyMmDd(set.performedAt));
+    current.sessions.add(localDateKey(set.performedAt));
     current.bestOneRm = Math.max(current.bestOneRm, set.estimatedOneRmKg ?? 0);
     if (!current.latestDate || set.performedAt > current.latestDate) {
       current.latestDate = set.performedAt;
       current.lastWeight = set.weightKg;
       current.latestReps = set.reps ?? 0;
       current.latestSets = 1;
-    } else if (current.latestDate && yyyyMmDd(set.performedAt) === yyyyMmDd(current.latestDate)) {
+    } else if (current.latestDate && localDateKey(set.performedAt) === localDateKey(current.latestDate)) {
       current.latestSets += 1;
       current.latestReps += set.reps ?? 0;
     }

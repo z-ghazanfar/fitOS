@@ -12,6 +12,7 @@ Private Next.js operating system for WHOOP, Hevy, daily nutrition totals from a 
 - Daily nutrition total endpoint for a private Custom GPT Action: `PUT /api/actions/nutrition/day`.
 - Read-only nutrition detail page at `/nutrition`; corrections happen through the Custom GPT Action.
 - Custom GPT nutrition actions for reading and overwriting daily totals.
+- Read-only external AI coach endpoints for fitness snapshots, progression, recovery/training load, and compact workout history.
 - Nutrition CSV import for historical calories and macros.
 - Apple Health / Shortcuts weight endpoint at `POST /api/actions/weight/log`.
 - Dashboard trend views for calories/protein, weight, WHOOP context, recent Hevy workouts, and next-session targets.
@@ -33,6 +34,7 @@ openssl rand -base64 32
 ```
 
 Use the generated value for `APP_ENCRYPTION_KEY_BASE64`. Set long random values for `SESSION_SECRET`, `GPT_ACTION_SECRET`, and `INTERNAL_API_SECRET`.
+Set a separate long random value for `FITOS_AI_ACTION_SECRET`; this is used only by external AI coach read/sync actions.
 
 3. Start Postgres:
 
@@ -118,6 +120,24 @@ For daily total updates, send:
 - `proteinG`
 - `carbsG`
 - `fatG`
+
+### External AI coach action
+
+In `/settings`, copy the generated AI Coach Action schema into a private coaching GPT. Configure API key authentication with:
+
+```text
+Header name: x-fitos-ai-secret
+Header value: FITOS_AI_ACTION_SECRET from .env
+```
+
+The coach action is read-only except for `POST /api/ai/sync-latest`, which refreshes connected sources before analysis. The core endpoints are:
+
+- `GET /api/ai/snapshot` for latest readiness, training, nutrition, weight, and sync freshness.
+- `GET /api/ai/progression?window=30|60|90` for deterministic exercise progression summaries.
+- `GET /api/ai/recovery-training?window=30|90` for recovery, strain, sleep, fueling, bodyweight, and fatigue context.
+- `GET /api/ai/workouts?days=90` for compact recent workout/set history.
+
+Use this action for questions like whether training is progressing, what changed recently, whether recovery is limiting performance, or what data is missing before making a coaching call. FitOS provides structured facts and trend summaries; the external AI does the dynamic interpretation.
 
 ### Apple Health weight sync
 

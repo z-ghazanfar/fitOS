@@ -55,3 +55,19 @@ export function requireActionSecret(request: NextRequest): NextResponse | null {
 
   return null;
 }
+
+export function requireAiActionSecret(request: NextRequest): NextResponse | null {
+  const configured = process.env.FITOS_AI_ACTION_SECRET;
+  if (!configured) {
+    return NextResponse.json({ error: "FITOS_AI_ACTION_SECRET is not configured." }, { status: 500 });
+  }
+
+  const authorization = request.headers.get("authorization") ?? "";
+  const bearer = authorization.toLowerCase().startsWith("bearer ") ? authorization.slice(7) : "";
+  const provided = request.headers.get("x-fitos-ai-secret") ?? bearer;
+  if (!timingSafeEqualText(provided, configured)) {
+    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  }
+
+  return null;
+}

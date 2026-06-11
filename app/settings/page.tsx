@@ -151,6 +151,167 @@ function actionSchema(baseUrl: string) {
   );
 }
 
+function aiCoachActionSchema(baseUrl: string) {
+  const actionBaseUrl = baseUrl.startsWith("https://")
+    ? baseUrl
+    : "https://replace-with-your-public-https-domain.example";
+
+  return JSON.stringify(
+    {
+      openapi: "3.1.0",
+      info: { title: "FitOS External AI Coach Context", version: "1.0.0" },
+      servers: [{ url: actionBaseUrl }],
+      paths: {
+        "/api/ai/snapshot": {
+          get: {
+            operationId: "getFitOsSnapshot",
+            summary: "Get the latest FitOS coaching snapshot.",
+            description:
+              "Returns current readiness, recent training, nutrition, bodyweight, connected providers, and data freshness. Use this before answering broad coaching questions.",
+            security: [{ FitosAiSecret: [] }],
+            "x-openai-isConsequential": false,
+            responses: {
+              "200": {
+                description: "Current coaching snapshot.",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+              },
+              "401": { description: "Invalid AI action secret." },
+            },
+          },
+        },
+        "/api/ai/progression": {
+          get: {
+            operationId: "getFitOsProgression",
+            summary: "Get deterministic exercise progression summaries.",
+            description:
+              "Use this to judge whether training is progressing, stagnating, regressing, or missing enough exposure. It summarizes load, volume, estimated 1RM, frequency, and recent sessions.",
+            security: [{ FitosAiSecret: [] }],
+            "x-openai-isConsequential": false,
+            parameters: [
+              {
+                name: "window",
+                in: "query",
+                required: false,
+                schema: { type: "integer", enum: [30, 60, 90], default: 30 },
+                description: "Lookback window in days.",
+              },
+            ],
+            responses: {
+              "200": {
+                description: "Exercise progression context.",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+              },
+              "401": { description: "Invalid AI action secret." },
+            },
+          },
+        },
+        "/api/ai/recovery-training": {
+          get: {
+            operationId: "getFitOsRecoveryTraining",
+            summary: "Get recovery, training load, fueling, and fatigue context.",
+            description:
+              "Use this when answering readiness, fatigue, deload, or fueling questions. It combines WHOOP, workouts, nutrition, and weight trends.",
+            security: [{ FitosAiSecret: [] }],
+            "x-openai-isConsequential": false,
+            parameters: [
+              {
+                name: "window",
+                in: "query",
+                required: false,
+                schema: { type: "integer", enum: [30, 90], default: 30 },
+                description: "Lookback window in days.",
+              },
+            ],
+            responses: {
+              "200": {
+                description: "Recovery and training-load context.",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+              },
+              "401": { description: "Invalid AI action secret." },
+            },
+          },
+        },
+        "/api/ai/workouts": {
+          get: {
+            operationId: "getFitOsWorkoutHistory",
+            summary: "Get compact recent workout and set history.",
+            description:
+              "Use this when a question needs the details of recent workouts, exercises, sets, loads, reps, RPE, volume, and estimated 1RM.",
+            security: [{ FitosAiSecret: [] }],
+            "x-openai-isConsequential": false,
+            parameters: [
+              {
+                name: "days",
+                in: "query",
+                required: false,
+                schema: { type: "integer", minimum: 1, maximum: 180, default: 90 },
+                description: "Number of recent days to retrieve.",
+              },
+            ],
+            responses: {
+              "200": {
+                description: "Compacted workout history.",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+              },
+              "401": { description: "Invalid AI action secret." },
+            },
+          },
+        },
+        "/api/ai/sync-latest": {
+          post: {
+            operationId: "syncLatestFitOsData",
+            summary: "Refresh connected FitOS data sources before analysis.",
+            description:
+              "Call this when the user asks for the latest status or before high-stakes coaching analysis. It may sync WHOOP and Hevy but does not write advice or training changes.",
+            security: [{ FitosAiSecret: [] }],
+            "x-openai-isConsequential": false,
+            parameters: [
+              {
+                name: "force",
+                in: "query",
+                required: false,
+                schema: { type: "string", enum: ["0", "1"], default: "0" },
+                description: "Use 1 to bypass the recent-sync freshness guard.",
+              },
+              {
+                name: "days",
+                in: "query",
+                required: false,
+                schema: { type: "integer", minimum: 1, maximum: 180, default: 14 },
+                description: "WHOOP lookback window for the sync.",
+              },
+            ],
+            responses: {
+              "200": {
+                description: "Sync result.",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+              },
+              "401": { description: "Invalid AI action secret." },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          GenericObjectResponse: {
+            type: "object",
+            additionalProperties: true,
+          },
+        },
+        securitySchemes: {
+          FitosAiSecret: {
+            type: "apiKey",
+            in: "header",
+            name: "x-fitos-ai-secret",
+          },
+        },
+      },
+    },
+    null,
+    2,
+  );
+}
+
 export default async function SettingsPage() {
   const user = await requireUser();
   const baseUrl = process.env.APP_BASE_URL ?? "http://localhost:3000";
@@ -261,6 +422,14 @@ export default async function SettingsPage() {
             </p>
             <pre className="openapi">{actionSchema(baseUrl)}</pre>
             <code>Privacy policy URL: {isPublicHttps ? `${baseUrl}/privacy` : "https://your-domain.example/privacy"}</code>
+          </Panel>
+
+          <Panel title="AI Coach Action Config" className="settings-panel">
+            <p className="muted">
+              Copy this schema into a private coaching GPT. Use API Key authentication with header <code>x-fitos-ai-secret</code>.
+            </p>
+            <pre className="openapi">{aiCoachActionSchema(baseUrl)}</pre>
+            <code>Secret: FITOS_AI_ACTION_SECRET</code>
           </Panel>
         </aside>
 

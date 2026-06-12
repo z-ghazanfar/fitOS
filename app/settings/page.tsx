@@ -158,6 +158,14 @@ function aiCoachActionSchema(baseUrl: string) {
     ? baseUrl
     : "https://replace-with-your-public-https-domain.example";
 
+  const aiResponseSchema = {
+    type: "object",
+    properties: {
+      ok: { type: "boolean" },
+    },
+    additionalProperties: true,
+  };
+
   return JSON.stringify(
     {
       openapi: "3.1.0",
@@ -184,7 +192,7 @@ function aiCoachActionSchema(baseUrl: string) {
             responses: {
               "200": {
                 description: "Coaching report.",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+                content: { "application/json": { schema: aiResponseSchema } },
               },
               "401": { description: "Invalid AI action secret." },
             },
@@ -201,7 +209,7 @@ function aiCoachActionSchema(baseUrl: string) {
             responses: {
               "200": {
                 description: "Coach profile and revision history.",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+                content: { "application/json": { schema: aiResponseSchema } },
               },
               "401": { description: "Invalid AI action secret." },
             },
@@ -224,7 +232,7 @@ function aiCoachActionSchema(baseUrl: string) {
             responses: {
               "200": {
                 description: "Coach profile updated.",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+                content: { "application/json": { schema: aiResponseSchema } },
               },
               "400": { description: "Invalid update payload." },
               "401": { description: "Invalid AI action secret." },
@@ -242,7 +250,7 @@ function aiCoachActionSchema(baseUrl: string) {
             responses: {
               "200": {
                 description: "Current coaching snapshot.",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+                content: { "application/json": { schema: aiResponseSchema } },
               },
               "401": { description: "Invalid AI action secret." },
             },
@@ -268,7 +276,7 @@ function aiCoachActionSchema(baseUrl: string) {
             responses: {
               "200": {
                 description: "Exercise progression context.",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+                content: { "application/json": { schema: aiResponseSchema } },
               },
               "401": { description: "Invalid AI action secret." },
             },
@@ -294,7 +302,7 @@ function aiCoachActionSchema(baseUrl: string) {
             responses: {
               "200": {
                 description: "Recovery and training-load context.",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+                content: { "application/json": { schema: aiResponseSchema } },
               },
               "401": { description: "Invalid AI action secret." },
             },
@@ -320,7 +328,7 @@ function aiCoachActionSchema(baseUrl: string) {
             responses: {
               "200": {
                 description: "Compacted workout history.",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+                content: { "application/json": { schema: aiResponseSchema } },
               },
               "401": { description: "Invalid AI action secret." },
             },
@@ -353,7 +361,7 @@ function aiCoachActionSchema(baseUrl: string) {
             responses: {
               "200": {
                 description: "Sync result.",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+                content: { "application/json": { schema: aiResponseSchema } },
               },
               "401": { description: "Invalid AI action secret." },
             },
@@ -392,10 +400,6 @@ function aiCoachActionSchema(baseUrl: string) {
               },
             },
             additionalProperties: false,
-          },
-          GenericObjectResponse: {
-            type: "object",
-            additionalProperties: true,
           },
         },
         securitySchemes: {

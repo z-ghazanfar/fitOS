@@ -1,10 +1,12 @@
 import Link from "next/link";
-import { IntegrationProvider } from "@prisma/client";
+import { CoachPrimaryGoal, IntegrationProvider } from "@prisma/client";
+import { getCoachProfileWithRevisions } from "@/lib/ai/coach-profile";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import {
   importNutritionCsvAction,
   importWeightCsvAction,
+  saveCoachProfileAction,
   saveHevyKeyAction,
 } from "@/app/actions";
 import { AppFrame } from "@/app/components/app-frame";
@@ -162,6 +164,73 @@ function aiCoachActionSchema(baseUrl: string) {
       info: { title: "FitOS External AI Coach Context", version: "1.0.0" },
       servers: [{ url: actionBaseUrl }],
       paths: {
+        "/api/ai/coach-report": {
+          get: {
+            operationId: "getFitOsCoachReport",
+            summary: "Get the primary FitOS coaching report.",
+            description:
+              "Use this first for most coaching questions. It combines the stored coach profile, 3-5 week gym progression, calories, protein, weight trend, recovery, fatigue, confidence, and practical verdict.",
+            security: [{ FitosAiSecret: [] }],
+            "x-openai-isConsequential": false,
+            parameters: [
+              {
+                name: "window",
+                in: "query",
+                required: false,
+                schema: { type: "integer", enum: [35, 60, 90], default: 35 },
+                description: "Lookback window in days.",
+              },
+            ],
+            responses: {
+              "200": {
+                description: "Coaching report.",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+              },
+              "401": { description: "Invalid AI action secret." },
+            },
+          },
+        },
+        "/api/ai/coach-profile": {
+          get: {
+            operationId: "getFitOsCoachProfile",
+            summary: "Get the persistent FitOS coach profile and recent revisions.",
+            description:
+              "Use this when the conversation needs the stored goal, phase, priorities, notes, or recent profile memory.",
+            security: [{ FitosAiSecret: [] }],
+            "x-openai-isConsequential": false,
+            responses: {
+              "200": {
+                description: "Coach profile and revision history.",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+              },
+              "401": { description: "Invalid AI action secret." },
+            },
+          },
+          put: {
+            operationId: "updateFitOsCoachProfile",
+            summary: "Update the persistent FitOS coach profile.",
+            description:
+              "Use only after discussing the profile change with the user. Every update must include a clear changeReason so future chats understand why the profile changed.",
+            security: [{ FitosAiSecret: [] }],
+            "x-openai-isConsequential": true,
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/CoachProfileUpdateRequest" },
+                },
+              },
+            },
+            responses: {
+              "200": {
+                description: "Coach profile updated.",
+                content: { "application/json": { schema: { $ref: "#/components/schemas/GenericObjectResponse" } } },
+              },
+              "400": { description: "Invalid update payload." },
+              "401": { description: "Invalid AI action secret." },
+            },
+          },
+        },
         "/api/ai/snapshot": {
           get: {
             operationId: "getFitOsSnapshot",
@@ -293,6 +362,37 @@ function aiCoachActionSchema(baseUrl: string) {
       },
       components: {
         schemas: {
+          CoachProfileUpdateRequest: {
+            type: "object",
+            required: ["changeReason"],
+            properties: {
+              primaryGoal: {
+                type: "string",
+                enum: ["RECOMP_LEAN_MUSCLE", "LEAN_BULK", "CUT", "MAINTAIN", "CUSTOM"],
+              },
+              goalDescription: {
+                type: "string",
+                description: "Freeform physique/performance goal text.",
+              },
+              currentPhase: {
+                type: "string",
+                description: "Current coaching phase, such as beginner_recomp.",
+              },
+              priority: {
+                type: "string",
+                description: "Current training/nutrition priorities and tradeoffs.",
+              },
+              coachNotes: {
+                type: "string",
+                description: "Persistent memory from coaching conversations that should carry into future chats.",
+              },
+              changeReason: {
+                type: "string",
+                description: "Required explanation for why this profile update is being made.",
+              },
+            },
+            additionalProperties: false,
+          },
           GenericObjectResponse: {
             type: "object",
             additionalProperties: true,
@@ -316,13 +416,15 @@ export default async function SettingsPage() {
   const user = await requireUser();
   const baseUrl = process.env.APP_BASE_URL ?? "http://localhost:3000";
   const isPublicHttps = baseUrl.startsWith("https://");
-  const [integrations, syncStates] = await Promise.all([
+  const [integrations, syncStates, coachProfileResult] = await Promise.all([
     prisma.integrationToken.findMany({ where: { userId: user.id } }),
     prisma.syncState.findMany({ where: { userId: user.id } }),
+    getCoachProfileWithRevisions(user.id),
   ]);
   const connected = new Set(integrations.map((integration) => integration.provider));
   const syncByProvider = new Map(syncStates.map((state) => [state.provider, state]));
   const whoopLastSyncedAt = syncByProvider.get(IntegrationProvider.WHOOP)?.lastSyncedAt;
+  const { profile: coachProfile, revisions: coachProfileRevisions } = coachProfileResult;
 
   return (
     <AppFrame active="settings">
@@ -443,6 +545,75 @@ export default async function SettingsPage() {
               <span className="material-symbols-outlined" aria-hidden="true">scale</span>
               Import Weight CSV
             </a>
+          </div>
+        </Panel>
+
+        <form className="panel-card form-stack settings-panel span-8" action={saveCoachProfileAction}>
+          <div className="section-title">
+            <div>
+              <p className="eyebrow">AI Coach Memory</p>
+              <h2>Coach Profile</h2>
+            </div>
+          </div>
+          <p className="muted">
+            This profile is passed to the external coach and can also be updated by the GPT action with a required change reason.
+          </p>
+          <label>
+            Primary goal
+            <select name="primaryGoal" defaultValue={coachProfile.primaryGoal}>
+              {Object.values(CoachPrimaryGoal).map((goal) => (
+                <option key={goal} value={goal}>{goal.replace(/_/g, " ")}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Goal description
+            <textarea
+              name="goalDescription"
+              defaultValue={coachProfile.goalDescription}
+              placeholder="Become visibly more muscular and leaner; scale weight is secondary."
+            />
+          </label>
+          <label>
+            Current phase
+            <input name="currentPhase" defaultValue={coachProfile.currentPhase} placeholder="beginner_recomp" />
+          </label>
+          <label>
+            Priority
+            <textarea
+              name="priority"
+              defaultValue={coachProfile.priority}
+              placeholder="Build visible muscle, improve gym performance, keep fat gain controlled."
+            />
+          </label>
+          <label>
+            Coach notes
+            <textarea
+              name="coachNotes"
+              defaultValue={coachProfile.coachNotes}
+              placeholder="Persistent conclusions and preferences from prior coaching conversations."
+            />
+          </label>
+          <label>
+            Change reason
+            <input name="changeReason" defaultValue="Updated from FitOS Settings." />
+          </label>
+          <button type="submit">Save Coach Profile</button>
+        </form>
+
+        <Panel title="Coach Profile History" className="span-4 settings-panel" meta={<StatusPill>{coachProfile.updatedBy}</StatusPill>}>
+          <div className="table-list">
+            <div className="compact-row">
+              <span>Last update</span>
+              <b>{displayDateTime(coachProfile.updatedAt)}</b>
+            </div>
+            {coachProfileRevisions.map((revision) => (
+              <div className="compact-row" key={revision.id}>
+                <span>{revision.updatedBy}</span>
+                <b>{revision.changeReason}</b>
+              </div>
+            ))}
+            {!coachProfileRevisions.length ? <p className="muted">No profile revisions yet.</p> : null}
           </div>
         </Panel>
 

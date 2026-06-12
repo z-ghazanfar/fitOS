@@ -14,6 +14,19 @@ enum IntegrationProvider {
   GPT_ACTION
 }
 
+enum CoachPrimaryGoal {
+  RECOMP_LEAN_MUSCLE
+  LEAN_BULK
+  CUT
+  MAINTAIN
+  CUSTOM
+}
+
+enum CoachProfileUpdatedBy {
+  user
+  ai_action
+}
+
 model User {
   id               String   @id @default(cuid())
   email            String   @unique
@@ -33,6 +46,8 @@ model User {
   hevyExerciseSets        HevyExerciseSet[]
   exerciseRecommendations ExerciseRecommendation[]
   syncStates              SyncState[]
+  coachProfile            CoachProfile?
+  coachProfileRevisions   CoachProfileRevision[]
 }
 
 model IntegrationToken {
@@ -208,4 +223,37 @@ model SyncState {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, provider])
+}
+
+model CoachProfile {
+  id              String                @id @default(cuid())
+  userId          String                @unique
+  primaryGoal     CoachPrimaryGoal      @default(RECOMP_LEAN_MUSCLE)
+  goalDescription String                @default("Become visibly more muscular and leaner; scale weight is secondary.")
+  currentPhase    String                @default("beginner_recomp")
+  priority        String                @default("Build visible muscle, improve gym performance, keep fat gain controlled, and use weight as a guardrail.")
+  coachNotes      String                @default("")
+  updatedBy       CoachProfileUpdatedBy @default(user)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  user      User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  revisions CoachProfileRevision[]
+}
+
+model CoachProfileRevision {
+  id              String                @id @default(cuid())
+  userId          String
+  coachProfileId  String
+  previousProfile Json
+  newProfile      Json
+  changeReason    String
+  updatedBy       CoachProfileUpdatedBy
+  createdAt       DateTime              @default(now())
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  coachProfile CoachProfile @relation(fields: [coachProfileId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([coachProfileId, createdAt])
 }

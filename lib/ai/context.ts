@@ -1,4 +1,6 @@
 import { IntegrationProvider } from "@prisma/client";
+import { analyzeCoachSignals } from "@/lib/ai/coach-analysis";
+import { getOrCreateCoachProfile } from "@/lib/ai/coach-profile";
 import { addUtcDays, kgToLb, localDateKey, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 
@@ -448,5 +450,101 @@ export async function getAiWorkouts(userId: string, days: number) {
         })),
       };
     }),
+  };
+}
+
+export async function getAiCoachReport(userId: string, windowDays: number) {
+  const start = startOfUtcDay(addUtcDays(new Date(), -windowDays));
+  const [profile, user, progression, recoveryTraining, weights] = await Promise.all([
+    getOrCreateCoachProfile(userId),
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { calorieGoal: true, proteinGoalPerLb: true, bodyWeightLb: true },
+    }),
+    getAiProgression(userId, windowDays),
+    getAiRecoveryTraining(userId, windowDays),
+    prisma.bodyWeightLog.findMany({
+      where: { userId, measuredAt: { gte: start }, source: { not: "whoop_body_measurement" } },
+      orderBy: { measuredAt: "asc" },
+    }),
+  ]);
+
+  const proteinGoal =
+    user.bodyWeightLb == null ? null : Math.round(user.bodyWeightLb * user.proteinGoalPerLb);
+  const firstWeight = weights[0];
+  const latestWeight = weights.at(-1);
+  const bodyWeightDeltaLb =
+    firstWeight && latestWeight ? round(kgToLb(latestWeight.weightKg - firstWeight.weightKg), 1) : recoveryTraining.summary.fueling.bodyWeightDeltaLb;
+  const bodyWeightPercentDelta =
+    bodyWeightDeltaLb == null || firstWeight == null || firstWeight.weightKg === 0
+      ? null
+      : round((bodyWeightDeltaLb / kgToLb(firstWeight.weightKg)) * 100, 1);
+  const analysis = analyzeCoachSignals({
+    windowDays,
+    workoutCount: recoveryTraining.summary.training.workoutCount,
+    progressingExercises: progression.summary.progressing,
+    stalledExercises: progression.summary.stagnating,
+    regressingExercises: progression.summary.regressing,
+    insufficientExercises: progression.summary.insufficientData,
+    bodyWeightDeltaLb,
+    bodyWeightPercentDelta,
+    calorieAverage: recoveryTraining.summary.fueling.calories.recentAverage,
+    calorieGoal: user.calorieGoal,
+    proteinAverage: recoveryTraining.summary.fueling.proteinG.recentAverage,
+    proteinGoal,
+    lowRecoveryHighLoadDays: recoveryTraining.summary.fatigueSignals.lowRecoveryHighLoadDayCount,
+    highStrainLowSleepDays: recoveryTraining.summary.fatigueSignals.highStrainLowSleepDayCount,
+    recoveryDelta: recoveryTraining.summary.whoop.recovery.delta,
+    hrvDelta: recoveryTraining.summary.whoop.hrvMs.delta,
+    restingHeartRateDelta: recoveryTraining.summary.whoop.restingHeartRate.delta,
+  });
+
+  return {
+    advisory: "Coaching report for an external AI. It is fitness guidance context, not medical advice.",
+    dataFreshness: await freshness(userId),
+    windowDays,
+    coachProfile: {
+      primaryGoal: profile.primaryGoal,
+      goalDescription: profile.goalDescription,
+      currentPhase: profile.currentPhase,
+      priority: profile.priority,
+      coachNotes: profile.coachNotes,
+      updatedBy: profile.updatedBy,
+      updatedAt: profile.updatedAt.toISOString(),
+    },
+    verdict: analysis.verdict,
+    confidence: analysis.confidence,
+    evidence: analysis.evidence,
+    cautions: analysis.cautions,
+    interpretationRules: [
+      "Judge gym progress over repeated exposures across 3-5 weeks, not one bad session.",
+      "Use bodyweight as a guardrail for the physique goal, not the primary target.",
+      "Treat falling performance plus low intake or fast weight loss as possible under-fueling.",
+      "Treat falling performance plus poor recovery, HRV, RHR, sleep, or high strain as possible fatigue limitation.",
+    ],
+    performance: {
+      summary: progression.summary,
+      mostImportantExercises: progression.exercises
+        .filter((exercise) => exercise.status !== "insufficient_data")
+        .slice(0, 10),
+    },
+    nutritionAndBodyweight: {
+      calorieGoal: user.calorieGoal,
+      proteinGoal,
+      calories: recoveryTraining.summary.fueling.calories,
+      proteinG: recoveryTraining.summary.fueling.proteinG,
+      bodyWeightDeltaLb,
+      bodyWeightPercentDelta,
+    },
+    recoveryAndLoad: {
+      training: recoveryTraining.summary.training,
+      whoop: recoveryTraining.summary.whoop,
+      fatigueSignals: recoveryTraining.summary.fatigueSignals,
+    },
+    suggestedFollowUpActions: [
+      "Ask for workout details if a specific exercise looks stalled.",
+      "Discuss whether to update the coach profile if the current goal no longer matches the trend.",
+      "Avoid changing calories from a single poor workout unless multi-week trend evidence supports it.",
+    ],
   };
 }

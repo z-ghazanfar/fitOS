@@ -1,6 +1,8 @@
- "use server";
+"use server";
 
+import { CoachPrimaryGoal, CoachProfileUpdatedBy } from "@prisma/client";
 import { redirect } from "next/navigation";
+import { updateCoachProfile } from "@/lib/ai/coach-profile";
 import { clearSessionCookie, requireUser } from "@/lib/auth/session";
 import { saveHevyApiKey, syncHevyBackfill, syncHevyEvents } from "@/lib/integrations/hevy";
 import { generateRecommendations } from "@/lib/recommendations";
@@ -26,6 +28,31 @@ export async function saveHevyKeyAction(formData: FormData) {
   if (apiKey) {
     await saveHevyApiKey(user.id, apiKey);
   }
+  redirect("/settings");
+}
+
+export async function saveCoachProfileAction(formData: FormData) {
+  const user = await requireUser();
+  const rawGoal = String(formData.get("primaryGoal") ?? CoachPrimaryGoal.RECOMP_LEAN_MUSCLE);
+  const primaryGoal = Object.values(CoachPrimaryGoal).includes(rawGoal as CoachPrimaryGoal)
+    ? (rawGoal as CoachPrimaryGoal)
+    : CoachPrimaryGoal.RECOMP_LEAN_MUSCLE;
+
+  await updateCoachProfile(
+    user.id,
+    {
+      primaryGoal,
+      goalDescription: String(formData.get("goalDescription") ?? ""),
+      currentPhase: String(formData.get("currentPhase") ?? ""),
+      priority: String(formData.get("priority") ?? ""),
+      coachNotes: String(formData.get("coachNotes") ?? ""),
+    },
+    {
+      changeReason: String(formData.get("changeReason") ?? "Updated from FitOS Settings.").trim() || "Updated from FitOS Settings.",
+      updatedBy: CoachProfileUpdatedBy.user,
+    },
+  );
+
   redirect("/settings");
 }
 

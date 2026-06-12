@@ -10,6 +10,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push",
+    "test:coach": "tsx scripts/test-coach-analysis.ts",
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {

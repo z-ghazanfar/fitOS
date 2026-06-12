@@ -13,6 +13,7 @@ Private Next.js operating system for WHOOP, Hevy, daily nutrition totals from a 
 - Read-only nutrition detail page at `/nutrition`; corrections happen through the Custom GPT Action.
 - Custom GPT nutrition actions for reading and overwriting daily totals.
 - Read-only external AI coach endpoints for fitness snapshots, progression, recovery/training load, and compact workout history.
+- Persistent AI coach profile for goal, phase, priorities, notes, and revision history.
 - Nutrition CSV import for historical calories and macros.
 - Apple Health / Shortcuts weight endpoint at `POST /api/actions/weight/log`.
 - Dashboard trend views for calories/protein, weight, WHOOP context, recent Hevy workouts, and next-session targets.
@@ -132,12 +133,15 @@ Header value: FITOS_AI_ACTION_SECRET from .env
 
 The coach action is read-only except for `POST /api/ai/sync-latest`, which refreshes connected sources before analysis. The core endpoints are:
 
+- `GET /api/ai/coach-report?window=35|60|90` for the primary coaching verdict using profile, gym progression, recovery, calories, protein, and weight trends.
+- `GET /api/ai/coach-profile` for the stored coaching goal, phase, priorities, notes, and recent revisions.
+- `PUT /api/ai/coach-profile` for GPT-updated coach memory after discussing a profile change with you. This requires `changeReason` and creates a revision record.
 - `GET /api/ai/snapshot` for latest readiness, training, nutrition, weight, and sync freshness.
 - `GET /api/ai/progression?window=30|60|90` for deterministic exercise progression summaries.
 - `GET /api/ai/recovery-training?window=30|90` for recovery, strain, sleep, fueling, bodyweight, and fatigue context.
 - `GET /api/ai/workouts?days=90` for compact recent workout/set history.
 
-Use this action for questions like whether training is progressing, what changed recently, whether recovery is limiting performance, or what data is missing before making a coaching call. FitOS provides structured facts and trend summaries; the external AI does the dynamic interpretation.
+Use `coach-report` first for questions like whether training is progressing, what changed recently, whether recovery is limiting performance, or whether calories/protein match your current goal. FitOS provides deterministic evidence and verdicts; the external AI explains them conversationally and can update the coach profile when you explicitly work through a goal change.
 
 ### Apple Health weight sync
 

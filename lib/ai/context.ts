@@ -1,5 +1,4 @@
 import { IntegrationProvider } from "@prisma/client";
-import { analyzeCoachSignals } from "@/lib/ai/coach-analysis";
 import { getOrCreateCoachProfile } from "@/lib/ai/coach-profile";
 import { addUtcDays, kgToLb, localDateKey, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
@@ -17,7 +16,18 @@ type MetricPoint = {
 };
 
 type Numeric = number | null | undefined;
-type ProgressStatus = "progressing" | "stagnating" | "regressing" | "insufficient_data";
+type ProgressSession = {
+  date: string;
+  workoutTitle: string | null;
+  exerciseIndex: number | null;
+  exercisePosition: number | null;
+  setCount: number;
+  volumeLb: number | null;
+  averageReps: number | null;
+  estimatedOneRmLb: number | null;
+  maxWeightLb: number | null;
+  repsAtMaxWeight: number | null;
+};
 
 export function normalizeWindow(value: string | null, allowed: number[] = [...allowedWindows], fallback = 30) {
   const parsed = Number(value);
@@ -110,30 +120,6 @@ function bestSetSummary(sets: Array<{ weightKg: number | null; reps: number | nu
   };
 }
 
-function classifyProgress(args: {
-  exposureCount: number;
-  firstE1rm: number | null;
-  latestE1rm: number | null;
-  firstVolume: number;
-  latestVolume: number;
-}): ProgressStatus {
-  if (args.exposureCount < 2 || args.firstE1rm == null || args.latestE1rm == null) {
-    return "insufficient_data";
-  }
-  const e1rmChange = percentDelta(args.latestE1rm, args.firstE1rm) ?? 0;
-  const volumeChange = percentDelta(args.latestVolume, args.firstVolume) ?? 0;
-  if (e1rmChange >= 2 || (e1rmChange >= 0 && volumeChange >= 10)) return "progressing";
-  if (e1rmChange <= -4 || volumeChange <= -25) return "regressing";
-  return "stagnating";
-}
-
-function signalFromStatus(statuses: string[]) {
-  if (statuses.includes("regressing")) return "possible_regression";
-  if (statuses.includes("stagnating")) return "possible_stagnation";
-  if (statuses.includes("progressing")) return "progressing";
-  return "insufficient_data";
-}
-
 async function freshness(userId: string) {
   const states = await prisma.syncState.findMany({ where: { userId } });
   return {
@@ -144,6 +130,34 @@ async function freshness(userId: string) {
       cursor: state.cursor,
       isStale: !state.lastSyncedAt || Date.now() - state.lastSyncedAt.getTime() > 24 * 60 * 60 * 1000,
     })),
+  };
+}
+
+function summarizeProgressSessions(sessions: ProgressSession[]) {
+  const first = sessions[0] ?? null;
+  const latest = sessions.at(-1) ?? null;
+  const recent = sessions.slice(-5);
+  const estimatedOneRms = sessions
+    .map((session) => session.estimatedOneRmLb)
+    .filter((value): value is number => value != null);
+  const volumes = sessions.map((session) => session.volumeLb).filter((value): value is number => value != null);
+
+  return {
+    exposureCount: sessions.length,
+    firstSession: first,
+    latestSession: latest,
+    changes: {
+      estimatedOneRmDeltaLb: delta(latest?.estimatedOneRmLb, first?.estimatedOneRmLb, 0),
+      estimatedOneRmPercentDelta: percentDelta(latest?.estimatedOneRmLb, first?.estimatedOneRmLb),
+      volumeDeltaLb: delta(latest?.volumeLb, first?.volumeLb, 0),
+      volumePercentDelta: percentDelta(latest?.volumeLb, first?.volumeLb),
+    },
+    peakEstimatedOneRmLb: estimatedOneRms.length ? Math.max(...estimatedOneRms) : null,
+    averageEstimatedOneRmLb: round(average(estimatedOneRms), 0),
+    averageVolumeLb: round(average(volumes), 0),
+    recentAverageEstimatedOneRmLb: round(average(recent.map((session) => session.estimatedOneRmLb)), 0),
+    recentAverageVolumeLb: round(average(recent.map((session) => session.volumeLb)), 0),
+    recentSessions: recent,
   };
 }
 
@@ -185,7 +199,6 @@ export async function getAiSnapshot(userId: string) {
   const latestWorkout = workouts[0];
 
   return {
-    advisory: "Fitness coaching context only. Do not treat this as medical advice.",
     dataFreshness,
     connectedProviders: providers,
     profile: {
@@ -264,62 +277,61 @@ export async function getAiProgression(userId: string, windowDays: number) {
       }
       const sessions = Array.from(exposures.entries()).map(([date, sessionSets]) => {
         const volumeLb = sum(sessionSets.map((set) => (set.volumeKg == null ? null : kgToLb(set.volumeKg))));
+        const exerciseIndex = sessionSets[0]?.exerciseIndex ?? null;
         return {
           date,
           workoutTitle: sessionSets[0]?.workoutTitle ?? null,
+          exerciseIndex,
+          exercisePosition: exerciseIndex == null ? null : exerciseIndex + 1,
           setCount: sessionSets.length,
           volumeLb: round(volumeLb, 0),
           averageReps: round(average(sessionSets.map((set) => set.reps)), 1),
           ...bestSetSummary(sessionSets),
         };
       });
-      const first = sessions[0];
-      const latest = sessions.at(-1);
-      const firstE1rm = first?.estimatedOneRmLb ?? null;
-      const latestE1rm = latest?.estimatedOneRmLb ?? null;
-      const status = classifyProgress({
-        exposureCount: sessions.length,
-        firstE1rm,
-        latestE1rm,
-        firstVolume: first?.volumeLb ?? 0,
-        latestVolume: latest?.volumeLb ?? 0,
-      });
+
+      const byWorkoutTitle = new Map<string, ProgressSession[]>();
+      for (const session of sessions) {
+        const workoutTitle = session.workoutTitle ?? "Untitled workout";
+        byWorkoutTitle.set(workoutTitle, [...(byWorkoutTitle.get(workoutTitle) ?? []), session]);
+      }
+      const contextsByWorkout = Array.from(byWorkoutTitle.entries())
+        .map(([workoutTitle, contextSessions]) => {
+          const positions = contextSessions
+            .map((session) => session.exercisePosition)
+            .filter((value): value is number => value != null);
+          return {
+            workoutTitle,
+            typicalExercisePosition: round(average(positions), 1),
+            exercisePositionRange: positions.length
+              ? { min: Math.min(...positions), max: Math.max(...positions) }
+              : { min: null, max: null },
+            ...summarizeProgressSessions(contextSessions),
+          };
+        })
+        .sort((a, b) => b.exposureCount - a.exposureCount);
 
       return {
         exerciseKey: key,
         exerciseTitle: exerciseSets[0]?.exerciseTitle ?? key,
-        splitHint: exerciseSets.at(-1)?.workoutTitle ?? null,
-        exposureCount: sessions.length,
+        workoutTitles: Array.from(new Set(sessions.map((session) => session.workoutTitle).filter(Boolean))),
         frequencyPerWeek: round((sessions.length / windowDays) * 7, 2),
-        status,
-        changes: {
-          estimatedOneRmDeltaLb: delta(latestE1rm, firstE1rm, 0),
-          estimatedOneRmPercentDelta: percentDelta(latestE1rm, firstE1rm),
-          volumeDeltaLb: delta(latest?.volumeLb, first?.volumeLb, 0),
-          volumePercentDelta: percentDelta(latest?.volumeLb, first?.volumeLb),
-        },
-        firstSession: first ?? null,
-        latestSession: latest ?? null,
-        recentSessions: sessions.slice(-5),
+        overall: summarizeProgressSessions(sessions),
+        contextsByWorkout,
       };
     })
     .sort((a, b) => {
-      const order = { progressing: 0, stagnating: 1, regressing: 2, insufficient_data: 3 } as const;
-      return order[a.status] - order[b.status] || b.exposureCount - a.exposureCount;
+      return b.overall.exposureCount - a.overall.exposureCount;
     });
 
-  const statuses = exercises.map((exercise) => exercise.status);
   return {
-    advisory: "Progression is a deterministic summary for an external coach to interpret.",
     dataFreshness: await freshness(userId),
     windowDays,
     summary: {
       exerciseCount: exercises.length,
-      progressing: statuses.filter((status) => status === "progressing").length,
-      stagnating: statuses.filter((status) => status === "stagnating").length,
-      regressing: statuses.filter((status) => status === "regressing").length,
-      insufficientData: statuses.filter((status) => status === "insufficient_data").length,
-      overallSignal: signalFromStatus(statuses),
+      totalExerciseExposures: exercises.reduce((total, exercise) => total + exercise.overall.exposureCount, 0),
+      exercisesWithMultipleExposures: exercises.filter((exercise) => exercise.overall.exposureCount >= 2).length,
+      exercisesWithSingleExposure: exercises.filter((exercise) => exercise.overall.exposureCount === 1).length,
     },
     exercises,
   };
@@ -368,7 +380,6 @@ export async function getAiRecoveryTraining(userId: string, windowDays: number) 
   const firstWeight = weights[0];
 
   return {
-    advisory: "Use this to reason about readiness, fatigue, training load, and fueling. It is not medical advice.",
     dataFreshness: await freshness(userId),
     windowDays,
     summary: {
@@ -392,12 +403,6 @@ export async function getAiRecoveryTraining(userId: string, windowDays: number) 
       fatigueSignals: {
         lowRecoveryHighLoadDayCount: lowRecoveryHighLoadDays.length,
         highStrainLowSleepDayCount: highStrainLowSleepDays.length,
-        signal:
-          lowRecoveryHighLoadDays.length >= 3 || highStrainLowSleepDays.length >= 3
-            ? "fatigue_risk"
-            : workouts.length < Math.max(2, windowDays / 14)
-              ? "low_training_exposure"
-              : "no_clear_fatigue_signal",
       },
     },
     days,
@@ -418,7 +423,6 @@ export async function getAiWorkouts(userId: string, days: number) {
   });
 
   return {
-    advisory: "Compacted workout history for external AI coaching.",
     dataFreshness: await freshness(userId),
     days,
     workoutCount: workouts.length,
@@ -479,28 +483,7 @@ export async function getAiCoachReport(userId: string, windowDays: number) {
     bodyWeightDeltaLb == null || firstWeight == null || firstWeight.weightKg === 0
       ? null
       : round((bodyWeightDeltaLb / kgToLb(firstWeight.weightKg)) * 100, 1);
-  const analysis = analyzeCoachSignals({
-    windowDays,
-    workoutCount: recoveryTraining.summary.training.workoutCount,
-    progressingExercises: progression.summary.progressing,
-    stalledExercises: progression.summary.stagnating,
-    regressingExercises: progression.summary.regressing,
-    insufficientExercises: progression.summary.insufficientData,
-    bodyWeightDeltaLb,
-    bodyWeightPercentDelta,
-    calorieAverage: recoveryTraining.summary.fueling.calories.recentAverage,
-    calorieGoal: user.calorieGoal,
-    proteinAverage: recoveryTraining.summary.fueling.proteinG.recentAverage,
-    proteinGoal,
-    lowRecoveryHighLoadDays: recoveryTraining.summary.fatigueSignals.lowRecoveryHighLoadDayCount,
-    highStrainLowSleepDays: recoveryTraining.summary.fatigueSignals.highStrainLowSleepDayCount,
-    recoveryDelta: recoveryTraining.summary.whoop.recovery.delta,
-    hrvDelta: recoveryTraining.summary.whoop.hrvMs.delta,
-    restingHeartRateDelta: recoveryTraining.summary.whoop.restingHeartRate.delta,
-  });
-
   return {
-    advisory: "Coaching report for an external AI. It is fitness guidance context, not medical advice.",
     dataFreshness: await freshness(userId),
     windowDays,
     coachProfile: {
@@ -512,21 +495,9 @@ export async function getAiCoachReport(userId: string, windowDays: number) {
       updatedBy: profile.updatedBy,
       updatedAt: profile.updatedAt.toISOString(),
     },
-    verdict: analysis.verdict,
-    confidence: analysis.confidence,
-    evidence: analysis.evidence,
-    cautions: analysis.cautions,
-    interpretationRules: [
-      "Judge gym progress over repeated exposures across 3-5 weeks, not one bad session.",
-      "Use bodyweight as a guardrail for the physique goal, not the primary target.",
-      "Treat falling performance plus low intake or fast weight loss as possible under-fueling.",
-      "Treat falling performance plus poor recovery, HRV, RHR, sleep, or high strain as possible fatigue limitation.",
-    ],
     performance: {
       summary: progression.summary,
-      mostImportantExercises: progression.exercises
-        .filter((exercise) => exercise.status !== "insufficient_data")
-        .slice(0, 10),
+      exercises: progression.exercises.slice(0, 15),
     },
     nutritionAndBodyweight: {
       calorieGoal: user.calorieGoal,
@@ -541,10 +512,5 @@ export async function getAiCoachReport(userId: string, windowDays: number) {
       whoop: recoveryTraining.summary.whoop,
       fatigueSignals: recoveryTraining.summary.fatigueSignals,
     },
-    suggestedFollowUpActions: [
-      "Ask for workout details if a specific exercise looks stalled.",
-      "Discuss whether to update the coach profile if the current goal no longer matches the trend.",
-      "Avoid changing calories from a single poor workout unless multi-week trend evidence supports it.",
-    ],
   };
 }

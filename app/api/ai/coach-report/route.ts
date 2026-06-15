@@ -7,7 +7,7 @@ export async function GET(request: NextRequest) {
   if (unauthorized) return unauthorized;
 
   const user = await requireApiUser();
-  const windowDays = normalizeWindow(request.nextUrl.searchParams.get("window"), [35, 60, 90], 35);
+  const windowDays = normalizeWindow(request.nextUrl.searchParams.get("window"), [30, 60, 90], 30);
   const report = await getAiCoachReport(user.id, windowDays);
   return NextResponse.json({ ok: true, report });
 }

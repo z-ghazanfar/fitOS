@@ -177,7 +177,7 @@ function aiCoachActionSchema(baseUrl: string) {
             operationId: "getFitOsCoachReport",
             summary: "Get the primary FitOS coaching report.",
             description:
-              "Use this first for most coaching questions. It combines the stored coach profile, 3-5 week gym progression, calories, protein, weight trend, recovery, fatigue, confidence, and practical verdict.",
+              "Use this first for most coaching questions. It combines the stored coach profile, objective 30/60/90 day gym performance inputs, calories, protein, weight trend, recovery, and fatigue context.",
             security: [{ FitosAiSecret: [] }],
             "x-openai-isConsequential": false,
             parameters: [
@@ -185,7 +185,7 @@ function aiCoachActionSchema(baseUrl: string) {
                 name: "window",
                 in: "query",
                 required: false,
-                schema: { type: "integer", enum: [35, 60, 90], default: 35 },
+                schema: { type: "integer", enum: [30, 60, 90], default: 30 },
                 description: "Lookback window in days.",
               },
             ],
@@ -259,9 +259,9 @@ function aiCoachActionSchema(baseUrl: string) {
         "/api/ai/progression": {
           get: {
             operationId: "getFitOsProgression",
-            summary: "Get deterministic exercise progression summaries.",
+            summary: "Get objective exercise performance summaries.",
             description:
-              "Use this to judge whether training is progressing, stagnating, regressing, or missing enough exposure. It summarizes load, volume, estimated 1RM, frequency, and recent sessions.",
+              "Use this when a question needs exercise-level performance inputs. It returns load, volume, estimated 1RM, frequency, recent sessions, and per-workout context so the coach can compare like with like.",
             security: [{ FitosAiSecret: [] }],
             "x-openai-isConsequential": false,
             parameters: [

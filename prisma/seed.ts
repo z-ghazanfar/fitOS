@@ -14,11 +14,12 @@ async function main() {
     update: {},
     create: {
       email,
+      role: "owner",
       passwordHash: await hashPassword(password),
     },
   });
 
-  console.log(`Seeded single-user account: ${email}`);
+  console.log(`Seeded owner account: ${email}`);
 }
 
 main()

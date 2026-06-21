@@ -1,6 +1,6 @@
 import { IntegrationProvider } from "@prisma/client";
 import { syncHevyEvents } from "@/lib/integrations/hevy";
-import { syncWhoopBodyMeasurement, syncWhoopRecentDailyMetrics } from "@/lib/integrations/whoop";
+import { syncWhoopAccountIdentity, syncWhoopBodyMeasurement, syncWhoopRecentDailyMetrics } from "@/lib/integrations/whoop";
 import { prisma } from "@/lib/prisma";
 import { generateRecommendations } from "@/lib/recommendations";
 
@@ -12,7 +12,7 @@ async function isFresh(userId: string) {
   return states.every((state) => state.lastSyncedAt && Date.now() - state.lastSyncedAt.getTime() < staleAfterMs);
 }
 
-export async function syncConnectedSources(userId: string, options: { force?: boolean; whoopDays?: number } = {}) {
+export async function syncConnectedSources(userId: string, options: { force?: boolean; whoopDays?: number; provider?: IntegrationProvider } = {}) {
   if (!options.force && (await isFresh(userId))) {
     return { skipped: true, reason: "Recently synced." };
   }
@@ -21,7 +21,7 @@ export async function syncConnectedSources(userId: string, options: { force?: bo
   const connected = new Set(integrations.map((integration) => integration.provider));
   const result: Record<string, unknown> = { skipped: false };
 
-  if (connected.has(IntegrationProvider.HEVY)) {
+  if ((!options.provider || options.provider === IntegrationProvider.HEVY) && connected.has(IntegrationProvider.HEVY)) {
     try {
       result.hevy = await syncHevyEvents(userId);
       result.recommendations = await generateRecommendations(userId);
@@ -32,8 +32,14 @@ export async function syncConnectedSources(userId: string, options: { force?: bo
     }
   }
 
-  if (connected.has(IntegrationProvider.WHOOP)) {
+  if ((!options.provider || options.provider === IntegrationProvider.WHOOP) && connected.has(IntegrationProvider.WHOOP)) {
     try {
+      await syncWhoopAccountIdentity(userId).catch((error) => {
+        console.error("[sync] WHOOP identity sync failed", {
+          userId,
+          message: error instanceof Error ? error.message : "WHOOP identity sync failed.",
+        });
+      });
       result.whoopBody = await syncWhoopBodyMeasurement(userId);
       result.whoopMetrics = await syncWhoopRecentDailyMetrics(userId, options.whoopDays ?? 14);
       await prisma.syncState.upsert({
@@ -54,4 +60,36 @@ export async function syncConnectedSources(userId: string, options: { force?: bo
   }
 
   return result;
+}
+
+export async function syncAllActiveUsers(options: { force?: boolean; whoopDays?: number; provider?: IntegrationProvider } = {}) {
+  const users = await prisma.user.findMany({
+    where: {
+      disabledAt: null,
+      integrationTokens: options.provider
+        ? { some: { provider: options.provider } }
+        : { some: {} },
+    },
+    select: { id: true, email: true },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const results = [];
+  for (const user of users) {
+    try {
+      results.push({
+        userId: user.id,
+        email: user.email,
+        ...(await syncConnectedSources(user.id, options)),
+      });
+    } catch (error) {
+      results.push({
+        userId: user.id,
+        email: user.email,
+        error: error instanceof Error ? error.message : "Sync failed.",
+      });
+    }
+  }
+
+  return { users: results.length, results };
 }

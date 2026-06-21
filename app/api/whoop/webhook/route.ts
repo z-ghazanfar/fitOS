@@ -26,7 +26,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
   }
 
-  const { event, shouldReconcile } = await recordWhoopWebhookEvent(payload);
+  const { event, shouldReconcile, ignoredReason } = await recordWhoopWebhookEvent(payload);
+  if (!event) {
+    return NextResponse.json({ ok: true, status: "ignored", reason: ignoredReason }, { status: 202 });
+  }
+
   let reconciliation: unknown = null;
   let reconciliationError: string | null = null;
 

@@ -22,16 +22,17 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "WHOOP reconciliation failed.";
 }
 
-async function getWhoopUserId() {
+async function getWhoopUserId(whoopUserId?: number) {
+  if (whoopUserId == null) return null;
   const integration = await prisma.integrationToken.findFirst({
-    where: { provider: IntegrationProvider.WHOOP },
-    orderBy: { updatedAt: "desc" },
+    where: {
+      provider: IntegrationProvider.WHOOP,
+      externalAccountId: String(whoopUserId),
+      user: { disabledAt: null },
+    },
     select: { userId: true },
   });
-  if (integration) return integration.userId;
-
-  const user = await prisma.user.findFirstOrThrow({ orderBy: { createdAt: "asc" }, select: { id: true } });
-  return user.id;
+  return integration?.userId ?? null;
 }
 
 export async function recordWhoopWebhookEvent(payload: WhoopWebhookPayload) {
@@ -43,7 +44,17 @@ export async function recordWhoopWebhookEvent(payload: WhoopWebhookPayload) {
     throw new Error("WHOOP webhook payload must include type and id.");
   }
 
-  const userId = await getWhoopUserId();
+  const userId = await getWhoopUserId(payload.user_id);
+  if (!userId) {
+    console.warn("[whoop] Ignored webhook for unknown WHOOP user", {
+      whoopUserId: payload.user_id,
+      eventType,
+      externalId,
+      traceId,
+    });
+    return { event: null, shouldReconcile: false, ignoredReason: "Unknown WHOOP user." };
+  }
+
   const status = supportedEventTypes.has(eventType) ? "pending" : "ignored";
 
   if (traceId) {
@@ -187,9 +198,7 @@ export async function reconcilePendingWhoopWebhookEvents(options: { days?: numbe
     select: { userId: true },
   });
 
-  const userIds = integrations.length
-    ? integrations.map((integration) => integration.userId)
-    : (await prisma.user.findMany({ select: { id: true } })).map((user) => user.id);
+  const userIds = integrations.map((integration) => integration.userId);
 
   const results = [];
   for (const userId of userIds) {

@@ -24,6 +24,13 @@ type WhoopTokenResponse = {
   scope?: string;
 };
 
+type WhoopProfile = {
+  user_id?: number | string;
+  email?: string;
+  first_name?: string;
+  last_name?: string;
+};
+
 type WhoopCollection<T extends Record<string, unknown>> = {
   records?: T[];
   next_token?: string;
@@ -76,6 +83,12 @@ export async function exchangeWhoopCode(userId: string, code: string) {
 
   const token = (await response.json()) as WhoopTokenResponse;
   await saveWhoopToken(userId, token);
+  await syncWhoopAccountIdentity(userId).catch((error) => {
+    console.error("[whoop] Failed to store WHOOP account identity", {
+      userId,
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+  });
 }
 
 async function saveWhoopToken(userId: string, token: WhoopTokenResponse) {
@@ -103,6 +116,28 @@ async function saveWhoopToken(userId: string, token: WhoopTokenResponse) {
       expiresAt,
     },
   });
+}
+
+export async function syncWhoopAccountIdentity(userId: string) {
+  const profile = await whoopFetch<WhoopProfile>(userId, "/v2/user/profile/basic");
+  const externalAccountId = profile.user_id == null ? null : String(profile.user_id);
+  if (!externalAccountId) {
+    return profile;
+  }
+
+  await prisma.integrationToken.update({
+    where: { userId_provider: { userId, provider: IntegrationProvider.WHOOP } },
+    data: {
+      externalAccountId,
+      metadata: {
+        ...(profile.email ? { email: profile.email } : {}),
+        ...(profile.first_name ? { firstName: profile.first_name } : {}),
+        ...(profile.last_name ? { lastName: profile.last_name } : {}),
+      } as never,
+    },
+  });
+
+  return profile;
 }
 
 async function getAccessToken(userId: string) {

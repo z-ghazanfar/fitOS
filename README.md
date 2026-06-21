@@ -4,14 +4,18 @@ Private Next.js operating system for WHOOP, Hevy, daily nutrition totals from a 
 
 ## What is implemented
 
-- Single-user login with signed HTTP-only session cookie.
+- Invite-only multi-user login with signed HTTP-only session cookie and owner-managed accounts.
+- Google sign-in that links to invited users by email, with optional public signup.
+- Shared Custom GPT OAuth flow for per-user GPT Action access.
 - Postgres schema through Prisma, with `user_id` on core tables for later multi-user expansion.
 - Encrypted storage for WHOOP OAuth tokens and Hevy API key using AES-256-GCM.
 - WHOOP OAuth connect flow, daily body measurement sync, recent recovery/cycle sync, and signed webhook receiver.
 - Hevy Pro API key storage, full workout backfill, incremental workout event sync, and set-level workout storage.
-- Daily nutrition total endpoint for a private Custom GPT Action: `PUT /api/actions/nutrition/day`.
+- Daily nutrition total endpoint for the shared Custom GPT Action: `PUT /api/actions/nutrition/day`.
 - Read-only nutrition detail page at `/nutrition`; corrections happen through the Custom GPT Action.
-- Custom GPT nutrition actions for reading and overwriting daily totals.
+- OAuth-secured GPT actions for reading and overwriting daily totals.
+- OAuth-secured AI coach endpoints for fitness snapshots, progression, recovery/training load, and compact workout history.
+- Persistent AI coach profile for goal, phase, priorities, notes, and revision history.
 - Nutrition CSV import for historical calories and macros.
 - Apple Health / Shortcuts weight endpoint at `POST /api/actions/weight/log`.
 - Dashboard trend views for calories/protein, weight, WHOOP context, recent Hevy workouts, and next-session targets.
@@ -32,7 +36,8 @@ cp .env.example .env
 openssl rand -base64 32
 ```
 
-Use the generated value for `APP_ENCRYPTION_KEY_BASE64`. Set long random values for `SESSION_SECRET`, `GPT_ACTION_SECRET`, and `INTERNAL_API_SECRET`.
+Use the generated value for `APP_ENCRYPTION_KEY_BASE64`. Set long random values for `SESSION_SECRET` and `INTERNAL_API_SECRET`.
+GPT OAuth clients and Apple Health Shortcut tokens are created from `/settings`; do not use shared static GPT action keys.
 
 3. Start Postgres:
 
@@ -40,7 +45,7 @@ Use the generated value for `APP_ENCRYPTION_KEY_BASE64`. Set long random values 
 docker compose up -d
 ```
 
-4. Create tables and seed the first user:
+4. Create tables and seed the owner account:
 
 ```bash
 npm run prisma:push
@@ -53,7 +58,7 @@ npm run seed
 npm run dev
 ```
 
-Open `http://localhost:3000` and sign in with `INITIAL_USER_EMAIL` / `INITIAL_USER_PASSWORD`.
+Open `http://localhost:3000` and sign in with `INITIAL_USER_EMAIL` / `INITIAL_USER_PASSWORD`. The seeded account is the owner account.
 
 The app routes are:
 
@@ -62,6 +67,37 @@ The app routes are:
 - `/nutrition` for daily macro totals, trends, and nutrition CSV import.
 - `/recovery` for WHOOP recovery/strain and weight history import.
 - `/settings` for integrations and the Custom GPT Action schema.
+
+## User login and Google sign-in
+
+FitOS keeps its own signed session cookie. Users can sign in with email/password or with Google. Google sign-in links to an existing invited FitOS user when the Google email matches the FitOS email.
+
+For production, create a Google OAuth client and add this authorized redirect URI:
+
+```text
+https://fit-os-nu.vercel.app/api/auth/google/callback
+```
+
+For local development, add:
+
+```text
+http://localhost:3000/api/auth/google/callback
+```
+
+Set these environment variables:
+
+```text
+GOOGLE_CLIENT_ID="..."
+GOOGLE_CLIENT_SECRET="..."
+```
+
+By default, FitOS remains invite-only. To allow new users to create accounts with Google or email/password, set:
+
+```text
+ALLOW_PUBLIC_SIGNUPS="true"
+```
+
+For the initial 5-15 user rollout, leave public signups disabled and create users from `/settings`. Invited users can then sign in with Google if their Google email matches their FitOS account email.
 
 ## Integrations
 
@@ -88,9 +124,9 @@ Webhook events are stored, de-duplicated by `trace_id`, and reconciled by re-fet
 
 Get your Hevy Pro API key, then paste it into `/settings`. Use the sidebar Sync Status button to sync connected services.
 
-### Custom GPT Action
+### Shared Custom GPT Action with OAuth
 
-In `/settings`, copy the generated OpenAPI schema into a private Custom GPT Action. Configure the header `x-action-secret` to equal your `GPT_ACTION_SECRET`.
+In `/settings`, create an OAuth client for your shared FitOS GPT. Use the GPT ID so FitOS registers both ChatGPT callback URLs:
 
 ChatGPT cannot call `localhost`. Before pasting the schema into the GPT builder, expose the app at a public HTTPS URL and set:
 
@@ -100,17 +136,20 @@ APP_BASE_URL="https://your-public-domain.example"
 
 For local testing, a tunnel such as ngrok or Cloudflare Tunnel can provide this URL. Restart the app after changing `APP_BASE_URL`.
 
-In the GPT Action builder, configure:
+In the GPT Action builder, paste the shared OpenAPI schema from `/settings` and configure OAuth:
 
 ```text
-Authentication: API Key
-Auth type: Custom
-Header name: x-action-secret
-Header value: GPT_ACTION_SECRET from .env
+Authentication: OAuth
+Authorization URL: https://your-domain.example/api/oauth/authorize
+Token URL: https://your-domain.example/api/oauth/token
+Client ID: copied from /settings
+Client secret: shown once after client creation or rotation
 Privacy policy: https://your-public-domain.example/privacy
 ```
 
-Have the GPT call the action whenever you log food. Keep the meal breakdown in ChatGPT, update the conversational running total, and send the full current daily total to FitOS.
+When a user opens the shared GPT, ChatGPT should prompt them to sign in to FitOS. GPT Action calls then carry a per-user OAuth bearer token, and FitOS scopes requests to that signed-in user only.
+
+Have the GPT call the nutrition action whenever you log food. Keep the meal breakdown in ChatGPT, update the conversational running total, and send the full current daily total to FitOS.
 For daily total updates, send:
 
 - `date` (optional, defaults to today in `America/New_York`)
@@ -118,6 +157,20 @@ For daily total updates, send:
 - `proteinG`
 - `carbsG`
 - `fatG`
+
+### AI coach action
+
+The shared OAuth schema also includes the AI coach action. The coach action is read-only except for profile updates and `POST /api/ai/sync-latest`, which refreshes connected sources before analysis. The core endpoints are:
+
+- `GET /api/ai/coach-report?window=30|60|90` for the primary coaching context using profile, gym performance inputs, recovery, calories, protein, and weight trends.
+- `GET /api/ai/coach-profile` for the stored coaching goal, phase, priorities, notes, and recent revisions.
+- `PUT /api/ai/coach-profile` for GPT-updated coach memory after discussing a profile change with you. This requires `changeReason` and creates a revision record.
+- `GET /api/ai/snapshot` for latest readiness, training, nutrition, weight, and sync freshness.
+- `GET /api/ai/progression?window=30|60|90` for objective exercise performance summaries, including estimated 1RM, volume, frequency, recent sessions, and per-workout context.
+- `GET /api/ai/recovery-training?window=30|90` for recovery, strain, sleep, fueling, bodyweight, and fatigue context.
+- `GET /api/ai/workouts?days=90` for compact recent workout/set history.
+
+Use `coach-report` first for questions like whether training is progressing, what changed recently, whether recovery is limiting performance, or whether calories/protein match your current goal. FitOS provides structured measurements and compact trend inputs; the external AI is responsible for the coaching interpretation and can update the coach profile when you explicitly work through a goal change.
 
 ### Apple Health weight sync
 
@@ -131,7 +184,7 @@ Apple Health data is not available through a normal web API. For automatic bodyw
 
 ```text
 POST https://your-domain.com/api/actions/weight/log
-Header: x-health-sync-secret: APPLE_HEALTH_SYNC_SECRET
+Header: x-health-sync-token: token shown once from /settings
 Body JSON:
 {"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}
 ```
@@ -180,7 +233,7 @@ The combined route is:
 GET or POST /api/sync/all?force=1&days=30
 ```
 
-This repo includes `vercel.json` with daily Vercel Cron jobs. Vercel Hobby cron jobs run at most once per day, so the app also calls `/api/sync/all` when the dashboard opens and skips work if sources were synced recently.
+This repo includes `vercel.json` with daily Vercel Cron jobs. Cron requests use `CRON_SECRET`/`INTERNAL_API_SECRET` and batch over active users with connected integrations. Session-triggered `/api/sync/all` syncs only the signed-in user.
 
 Good defaults outside Vercel Hobby:
 
@@ -202,5 +255,6 @@ npm run build
 
 - This app stores sensitive health and fitness data. Deploy behind HTTPS only.
 - Do not commit `.env`.
+- Do not configure GPT Actions with shared static API keys for user data; use the OAuth client flow from `/settings`.
 - The current WHOOP webhook route records webhook metadata; the scheduled WHOOP daily sync does the actual metrics fetch.
 - The recommendation engine is intentionally conservative and read-only. It does not modify Hevy routines.

@@ -67,7 +67,12 @@ export async function getSessionUser() {
       return null;
     }
 
-    return prisma.user.findUnique({ where: { id: decoded.userId } });
+    const user = await prisma.user.findUnique({ where: { id: decoded.userId } });
+    if (!user || user.disabledAt) {
+      return null;
+    }
+
+    return user;
   } catch {
     return null;
   }
@@ -77,6 +82,14 @@ export async function requireUser() {
   const user = await getSessionUser();
   if (!user) {
     redirect("/login");
+  }
+  return user;
+}
+
+export async function requireOwner() {
+  const user = await requireUser();
+  if (user.role !== "owner") {
+    redirect("/");
   }
   return user;
 }

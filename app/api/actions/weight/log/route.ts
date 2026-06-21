@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireApiUser } from "@/lib/auth/api";
+import { requireOAuthActionUser } from "@/lib/auth/oauth";
+import { requireShortcutUser } from "@/lib/auth/shortcut";
 import { lbToKg } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
-import { timingSafeEqualText } from "@/lib/security/crypto";
 
 type WeightEntry = {
   measuredAt: string | number | Date;
@@ -10,17 +10,6 @@ type WeightEntry = {
   unit: "lb" | "kg";
   source: string;
 };
-
-function requireHealthSecret(request: NextRequest) {
-  const configured = process.env.APPLE_HEALTH_SYNC_SECRET;
-  const provided = request.headers.get("x-health-sync-secret") ?? "";
-
-  if (!configured || !provided || !timingSafeEqualText(provided, configured)) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-  }
-
-  return null;
-}
 
 function normalizeDate(value: string | number | Date) {
   const date = new Date(value);
@@ -93,8 +82,11 @@ function normalizeEntries(payload: unknown) {
 }
 
 export async function POST(request: NextRequest) {
-  const unauthorized = requireHealthSecret(request);
-  if (unauthorized) return unauthorized;
+  const authorization = request.headers.get("authorization") ?? "";
+  const auth = authorization.toLowerCase().startsWith("bearer ")
+    ? await requireOAuthActionUser(request, ["weight:write"])
+    : await requireShortcutUser(request, ["weight:write"]);
+  if (auth.response) return auth.response;
 
   const payload = await request.json();
   const normalizedEntries = normalizeEntries(payload);
@@ -111,7 +103,6 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const user = await requireApiUser();
   let imported = 0;
 
   for (const entry of normalizedEntries) {
@@ -122,14 +113,14 @@ export async function POST(request: NextRequest) {
     await prisma.bodyWeightLog.upsert({
       where: {
         userId_measuredAt_source: {
-          userId: user.id,
+          userId: auth.user.id,
           measuredAt,
           source,
         },
       },
       update: { weightKg },
       create: {
-        userId: user.id,
+        userId: auth.user.id,
         measuredAt,
         weightKg,
         source,

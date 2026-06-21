@@ -1,7 +1,18 @@
- "use server";
+"use server";
 
+import { CoachPrimaryGoal, CoachProfileUpdatedBy } from "@prisma/client";
+import crypto from "node:crypto";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { clearSessionCookie, requireUser } from "@/lib/auth/session";
+import { updateCoachProfile } from "@/lib/ai/coach-profile";
+import { clearSessionCookie, requireOwner, requireUser } from "@/lib/auth/session";
+import { hashPassword } from "@/lib/auth/password";
+import {
+  createOAuthClient,
+  oauthScopes,
+  rotateOAuthClientSecret,
+} from "@/lib/auth/oauth";
+import { createShortcutToken } from "@/lib/auth/shortcut";
 import { saveHevyApiKey, syncHevyBackfill, syncHevyEvents } from "@/lib/integrations/hevy";
 import { generateRecommendations } from "@/lib/recommendations";
 import { syncWhoopBodyMeasurement, syncWhoopRecentDailyMetrics } from "@/lib/integrations/whoop";
@@ -9,15 +20,158 @@ import { prisma } from "@/lib/prisma";
 import { lbToKg, yyyyMmDd } from "@/lib/dates";
 import { nutritionDateFromKey, nutritionDateKey, setDailyNutritionTotal } from "@/lib/nutrition";
 
+const sharedGptScopes = oauthScopes.filter((scope) => scope !== "weight:write");
+
 function syncMessage(params: Record<string, string | number>) {
   return `/?${new URLSearchParams(
     Object.entries(params).map(([key, value]) => [key, String(value)]),
   ).toString()}`;
 }
 
+async function setSettingsSecretFlash(value: Record<string, string>) {
+  const cookieStore = await cookies();
+  cookieStore.set("fitos_settings_secret_flash", JSON.stringify(value), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/settings",
+    maxAge: 120,
+  });
+}
+
+function randomTemporaryPassword() {
+  return `FitOS-${crypto.randomBytes(9).toString("base64url")}`;
+}
+
+function chatGptRedirectUris(gptId: string) {
+  const trimmed = gptId.trim();
+  const gptIdFromInput = trimmed.match(/g-[A-Za-z0-9_-]+/)?.[0] ?? trimmed;
+  const canonicalId = gptIdFromInput.match(/^(g-[0-9a-f]+)(?:-.+)?$/i)?.[1];
+  const ids = Array.from(new Set([gptIdFromInput, canonicalId].filter(Boolean)));
+
+  return ids.flatMap((id) => [
+    `https://chat.openai.com/aip/${id}/oauth/callback`,
+    `https://chatgpt.com/aip/${id}/oauth/callback`,
+  ]);
+}
+
 export async function logout() {
   await clearSessionCookie();
   redirect("/login");
+}
+
+export async function createUserAction(formData: FormData) {
+  await requireOwner();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const displayName = String(formData.get("displayName") ?? "").trim();
+  const role = String(formData.get("role") ?? "member") === "owner" ? "owner" : "member";
+  const timezone = String(formData.get("timezone") ?? "America/New_York").trim() || "America/New_York";
+  const unitSystem = String(formData.get("unitSystem") ?? "imperial") === "metric" ? "metric" : "imperial";
+  const password = randomTemporaryPassword();
+
+  if (!email) {
+    redirect("/settings?error=Email%20is%20required.");
+  }
+
+  const user = await prisma.user.create({
+    data: {
+      email,
+      displayName: displayName || null,
+      role,
+      timezone,
+      unitSystem,
+      passwordHash: await hashPassword(password),
+    },
+  });
+
+  await setSettingsSecretFlash({
+    type: "user-password",
+    email: user.email,
+    secret: password,
+  });
+  redirect("/settings?notice=User%20created.");
+}
+
+export async function disableUserAction(formData: FormData) {
+  const owner = await requireOwner();
+  const userId = String(formData.get("userId") ?? "");
+  if (userId && userId !== owner.id) {
+    await prisma.user.update({ where: { id: userId }, data: { disabledAt: new Date() } });
+  }
+  redirect("/settings?notice=User%20disabled.");
+}
+
+export async function createOAuthClientAction(formData: FormData) {
+  await requireOwner();
+  const name = String(formData.get("name") ?? "FitOS Shared GPT").trim() || "FitOS Shared GPT";
+  const gptId = String(formData.get("gptId") ?? "").trim();
+  const customRedirects = String(formData.get("redirectUris") ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const redirectUris = gptId ? chatGptRedirectUris(gptId) : customRedirects;
+
+  if (!redirectUris.length || !redirectUris.every((uri) => uri.startsWith("https://"))) {
+    redirect("/settings?error=OAuth%20client%20needs%20HTTPS%20redirect%20URIs.");
+  }
+
+  const { client, clientSecret } = await createOAuthClient({
+    name,
+    redirectUris,
+    scopes: sharedGptScopes,
+  });
+
+  await setSettingsSecretFlash({
+    type: "oauth-client-secret",
+    clientId: client.clientId,
+    secret: clientSecret,
+  });
+  redirect("/settings?notice=OAuth%20client%20created.");
+}
+
+export async function rotateOAuthClientSecretAction(formData: FormData) {
+  await requireOwner();
+  const clientId = String(formData.get("clientId") ?? "");
+  const { client, clientSecret } = await rotateOAuthClientSecret(clientId);
+  await setSettingsSecretFlash({
+    type: "oauth-client-secret",
+    clientId: client.clientId,
+    secret: clientSecret,
+  });
+  redirect("/settings?notice=OAuth%20client%20secret%20rotated.");
+}
+
+export async function revokeOAuthClientAction(formData: FormData) {
+  await requireOwner();
+  const clientId = String(formData.get("clientId") ?? "");
+  if (clientId) {
+    await prisma.oAuthClient.update({ where: { clientId }, data: { revokedAt: new Date() } });
+  }
+  redirect("/settings?notice=OAuth%20client%20revoked.");
+}
+
+export async function createShortcutTokenAction(formData: FormData) {
+  const user = await requireUser();
+  const name = String(formData.get("name") ?? "Apple Health Shortcut").trim() || "Apple Health Shortcut";
+  const { shortcutToken, token } = await createShortcutToken({ userId: user.id, name, scopes: ["weight:write"] });
+  await setSettingsSecretFlash({
+    type: "shortcut-token",
+    tokenPrefix: shortcutToken.tokenPrefix,
+    secret: token,
+  });
+  redirect("/settings?notice=Shortcut%20token%20created.");
+}
+
+export async function revokeShortcutTokenAction(formData: FormData) {
+  const user = await requireUser();
+  const tokenId = String(formData.get("tokenId") ?? "");
+  if (tokenId) {
+    await prisma.shortcutToken.updateMany({
+      where: { id: tokenId, userId: user.id },
+      data: { revokedAt: new Date() },
+    });
+  }
+  redirect("/settings?notice=Shortcut%20token%20revoked.");
 }
 
 export async function saveHevyKeyAction(formData: FormData) {
@@ -26,6 +180,31 @@ export async function saveHevyKeyAction(formData: FormData) {
   if (apiKey) {
     await saveHevyApiKey(user.id, apiKey);
   }
+  redirect("/settings");
+}
+
+export async function saveCoachProfileAction(formData: FormData) {
+  const user = await requireUser();
+  const rawGoal = String(formData.get("primaryGoal") ?? CoachPrimaryGoal.RECOMP_LEAN_MUSCLE);
+  const primaryGoal = Object.values(CoachPrimaryGoal).includes(rawGoal as CoachPrimaryGoal)
+    ? (rawGoal as CoachPrimaryGoal)
+    : CoachPrimaryGoal.RECOMP_LEAN_MUSCLE;
+
+  await updateCoachProfile(
+    user.id,
+    {
+      primaryGoal,
+      goalDescription: String(formData.get("goalDescription") ?? ""),
+      currentPhase: String(formData.get("currentPhase") ?? ""),
+      priority: String(formData.get("priority") ?? ""),
+      coachNotes: String(formData.get("coachNotes") ?? ""),
+    },
+    {
+      changeReason: String(formData.get("changeReason") ?? "Updated from FitOS Settings.").trim() || "Updated from FitOS Settings.",
+      updatedBy: CoachProfileUpdatedBy.user,
+    },
+  );
+
   redirect("/settings");
 }
 

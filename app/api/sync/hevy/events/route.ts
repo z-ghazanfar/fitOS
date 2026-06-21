@@ -1,14 +1,12 @@
 import { NextResponse } from "next/server";
 import { NextRequest } from "next/server";
-import { requireInternalRequestUser } from "@/lib/auth/api";
-import { syncHevyEvents } from "@/lib/integrations/hevy";
-import { generateRecommendations } from "@/lib/recommendations";
+import { IntegrationProvider } from "@prisma/client";
+import { validateInternalRequest } from "@/lib/auth/api";
+import { syncAllActiveUsers } from "@/lib/sync";
 
 export async function POST(request: NextRequest) {
-  const auth = await requireInternalRequestUser(request);
-  if (auth.response) return auth.response;
-  const user = auth.user;
-  const sync = await syncHevyEvents(user.id);
-  const recommendations = await generateRecommendations(user.id);
-  return NextResponse.json({ ok: true, sync, recommendations });
+  const unauthorized = validateInternalRequest(request);
+  if (unauthorized) return unauthorized;
+  const result = await syncAllActiveUsers({ force: true, provider: IntegrationProvider.HEVY });
+  return NextResponse.json({ ok: true, result });
 }

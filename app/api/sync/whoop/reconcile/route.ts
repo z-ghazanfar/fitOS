@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireInternalRequestUser } from "@/lib/auth/api";
+import { validateInternalRequest } from "@/lib/auth/api";
 import { reconcilePendingWhoopWebhookEvents } from "@/lib/whoop-webhooks";
 
 async function run(request: NextRequest) {
-  const auth = await requireInternalRequestUser(request);
-  if (auth.response) return auth.response;
+  const unauthorized = validateInternalRequest(request);
+  if (unauthorized) return unauthorized;
 
   const days = Number(request.nextUrl.searchParams.get("days") ?? 14);
   const limit = Number(request.nextUrl.searchParams.get("limit") ?? 25);

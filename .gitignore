@@ -11,3 +11,4 @@ coverage
 AGENTS.md.disabled
 skills-lock.json
 stitch_fitos_command_center/
+.vercel

@@ -6,16 +6,16 @@ export default function PrivacyPage() {
           <h1>Privacy Policy</h1>
         </div>
         <p className="muted">
-          This is a private personal fitness dashboard. Nutrition, bodyweight, WHOOP, and Hevy data sent to this app is
-          stored only in the configured private database for the signed-in owner.
+          FitOS is an invite-only fitness dashboard. Nutrition, bodyweight, WHOOP, and Hevy data sent to this app is
+          stored in the configured private database and scoped to the signed-in user account.
         </p>
         <p className="muted">
-          The Custom GPT Action sends daily nutrition totals to this app so they can be displayed in the dashboard.
-          The app does not sell data, share data with third parties, or use data for advertising.
+          The shared Custom GPT uses OAuth to access only the account that signed in to FitOS. The app does not sell
+          data, share data with third parties, or use data for advertising.
         </p>
         <p className="muted">
-          API secrets and integration tokens are stored encrypted where applicable. Do not use this deployment for other
-          users until production authentication, hosting, backups, and data deletion workflows are reviewed.
+          API secrets and integration tokens are stored encrypted where applicable. OAuth and Shortcut tokens can be
+          revoked from Settings.
         </p>
       </section>
     </main>

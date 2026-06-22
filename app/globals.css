@@ -433,7 +433,8 @@
 }
 
 .lab-chart {
-  height: 252px;
+  height: 100%;
+  min-height: 252px;
   display: grid;
   grid-template-columns: repeat(12, 1fr);
   align-items: end;
@@ -451,7 +452,7 @@
 }
 
 .lab-coach {
-  height: 252px;
+  min-height: 252px;
   padding: 18px;
   display: flex;
   flex-direction: column;

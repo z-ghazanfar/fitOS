@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSessionUser, hasCompletedOnboarding } from "@/lib/auth/session";
-import { LandingExperience } from "@/app/components/landing-experience";
+import { LandingWrapper } from "@/app/components/landing-wrapper";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, appTimeZone, displayDate, displayDateTime, kgToLb, localDateKey, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
@@ -60,7 +60,7 @@ export default async function DashboardPage({
 }) {
   const user = await getSessionUser();
   if (!user) {
-    return <LandingExperience />;
+    return <LandingWrapper />;
   }
   if (!hasCompletedOnboarding(user)) {
     redirect("/onboarding");

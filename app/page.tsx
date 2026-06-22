@@ -1,4 +1,6 @@
-import { requireOnboardedUser } from "@/lib/auth/session";
+import { redirect } from "next/navigation";
+import { getSessionUser, hasCompletedOnboarding } from "@/lib/auth/session";
+import { LandingExperience } from "@/app/components/landing-experience";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, appTimeZone, displayDate, displayDateTime, kgToLb, localDateKey, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
@@ -56,7 +58,14 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ notice?: string; error?: string }>;
 }) {
-  const user = await requireOnboardedUser();
+  const user = await getSessionUser();
+  if (!user) {
+    return <LandingExperience />;
+  }
+  if (!hasCompletedOnboarding(user)) {
+    redirect("/onboarding");
+  }
+
   const params = await searchParams;
   const today = nutritionDateFromKey(nutritionDateKey(new Date()));
   const monthStart = addUtcDays(today, -29);

@@ -57,7 +57,72 @@ const modules = [
   },
 ] as const;
 
-const stack = ["GPT logger", "Hevy Pro", "WHOOP", "Apple Health", "Oura ready", "Garmin ready", "Manual fallback"];
+const brandLogos = [
+  {
+    name: "WHOOP",
+    color: "#0099E8",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <polyline points="1,9 4,9 5.5,5.5 7,12.5 8.5,9 10,9 11,6.5 12.5,11.5 14,9 17,9"
+          stroke="#0099E8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    ),
+  },
+  {
+    name: "Apple Health",
+    color: "#FF3B30",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <path d="M9 15C9 15 2.5 10.8 2.5 6.5C2.5 4.3 4.1 2.7 6 2.7C7.3 2.7 8.4 3.4 9 4.3C9.6 3.4 10.7 2.7 12 2.7C13.9 2.7 15.5 4.3 15.5 6.5C15.5 10.8 9 15 9 15Z"
+          fill="#FF3B30" />
+      </svg>
+    ),
+  },
+  {
+    name: "Hevy",
+    color: "#FF6B35",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <rect x="1.5" y="5.5" width="2.5" height="7" rx="1.2" fill="#FF6B35" />
+        <rect x="14" y="5.5" width="2.5" height="7" rx="1.2" fill="#FF6B35" />
+        <rect x="3.5" y="7" width="3.5" height="4" rx="0.8" fill="#FF6B35" />
+        <rect x="11" y="7" width="3.5" height="4" rx="0.8" fill="#FF6B35" />
+        <rect x="6.5" y="8" width="5" height="2" fill="#FF6B35" />
+      </svg>
+    ),
+  },
+  {
+    name: "Oura",
+    color: "#C8A96E",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <circle cx="9" cy="9" r="6" stroke="#C8A96E" strokeWidth="2.5" />
+        <circle cx="9" cy="9" r="2" fill="#C8A96E" opacity="0.5" />
+      </svg>
+    ),
+  },
+  {
+    name: "Garmin",
+    color: "#006AC9",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <path d="M9 2L15.5 14.5H9H2.5L9 2Z" stroke="#006AC9" strokeWidth="1.5" strokeLinejoin="round" fill="none" />
+        <path d="M9 6L12.5 13H9V6Z" fill="#006AC9" />
+      </svg>
+    ),
+  },
+  {
+    name: "ChatGPT",
+    color: "#10A37F",
+    icon: (
+      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+        <circle cx="9" cy="9" r="7" stroke="#10A37F" strokeWidth="1.5" />
+        <path d="M9 5V9L12 11" stroke="#10A37F" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="9" cy="9" r="1.5" fill="#10A37F" />
+      </svg>
+    ),
+  },
+] as const;
 
 export function LandingExperience() {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -128,7 +193,7 @@ export function LandingExperience() {
               <span>Live read</span>
               <b>{active.eyebrow}</b>
             </div>
-            <div className="lab-grid">
+            <div className="lab-grid" key={activeIndex}>
               <section className="lab-primary">
                 <div>
                   <p>{active.eyebrow}</p>
@@ -179,8 +244,11 @@ export function LandingExperience() {
       <section id="system" className="marketing-section operating-strip">
         <p>FitOS is not another tracker. It is the layer that turns trackers into <em>decisions.</em></p>
         <div className="data-rail" aria-hidden="true">
-          {[...stack, ...stack, ...stack, ...stack].map((item, index) => (
-            <span key={`${item}-${index}`}>{item}</span>
+          {[...brandLogos, ...brandLogos, ...brandLogos, ...brandLogos].map((logo, index) => (
+            <span key={`${logo.name}-${index}`} className="logo-pill" style={{ "--logo-color": logo.color } as CSSProperties}>
+              {logo.icon}
+              <b>{logo.name}</b>
+            </span>
           ))}
         </div>
       </section>

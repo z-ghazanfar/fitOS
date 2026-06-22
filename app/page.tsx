@@ -1,4 +1,4 @@
-import { requireUser } from "@/lib/auth/session";
+import { requireOnboardedUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, appTimeZone, displayDate, displayDateTime, kgToLb, localDateKey, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
@@ -56,7 +56,7 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ notice?: string; error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireOnboardedUser();
   const params = await searchParams;
   const today = nutritionDateFromKey(nutritionDateKey(new Date()));
   const monthStart = addUtcDays(today, -29);
@@ -353,7 +353,12 @@ export default async function DashboardPage({
               series={[{ key: "weight", label: "Bodyweight", color: "#b4c5ff", unit: "lb", decimals: 1, zeroBaseline: false, yAxisStep: 2, yAxisDecimals: 0 }]}
             />
           ) : (
-            <EmptyState title="Historical weight needs import" detail="Import Apple Health history in Settings." />
+            <EmptyState title="Historical weight needs import" detail="Import Apple Health, Renpho, or simple date/weight CSV history.">
+              <a className="button secondary" href="/settings#weight-import">
+                <span className="material-symbols-outlined" aria-hidden="true">scale</span>
+                Import Weight CSV
+              </a>
+            </EmptyState>
           )}
         </Panel>
 

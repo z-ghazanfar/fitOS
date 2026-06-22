@@ -162,11 +162,12 @@ export function StatusPill({ children, tone = "neutral" }: { children: ReactNode
   return <span className={`status-pill ${tone}`}>{children}</span>;
 }
 
-export function EmptyState({ title, detail }: { title: string; detail: string }) {
+export function EmptyState({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) {
   return (
     <div className="empty-state compact">
       <strong>{title}</strong>
       <span>{detail}</span>
+      {children ? <div className="empty-state-actions">{children}</div> : null}
     </div>
   );
 }

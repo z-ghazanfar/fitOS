@@ -1515,6 +1515,214 @@ label {
   gap: 14px;
 }
 
+.polished-settings {
+  align-items: start;
+}
+
+.settings-summary,
+.onboarding-intro,
+.onboarding-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 22px;
+}
+
+.settings-summary h2,
+.onboarding-intro h2,
+.setup-section-head h3,
+.onboarding-actions h3,
+.settings-section-heading h2,
+.settings-import-form h3 {
+  margin: 6px 0 8px;
+  letter-spacing: 0;
+}
+
+.settings-summary p,
+.onboarding-intro p,
+.onboarding-actions p,
+.settings-row p,
+.choice-tile small,
+.setup-section-head {
+  line-height: 1.55;
+}
+
+.settings-chip-row,
+.settings-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.settings-list,
+.choice-grid,
+.import-grid {
+  display: grid;
+  gap: 12px;
+}
+
+.settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-row:last-child {
+  border-bottom: 0;
+}
+
+.settings-row-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.settings-row-main > .material-symbols-outlined,
+.choice-tile > .material-symbols-outlined {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.settings-row strong,
+.choice-tile strong {
+  display: block;
+  color: var(--text);
+}
+
+.settings-row p,
+.choice-tile small {
+  display: block;
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+
+.settings-inline-form {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: min(420px, 100%);
+}
+
+.import-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.settings-import-form {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.026);
+}
+
+.settings-section-heading {
+  padding: 18px 4px 4px;
+}
+
+.settings-section-heading h2 {
+  font-size: 24px;
+}
+
+.settings-details {
+  display: grid;
+  gap: 12px;
+}
+
+.settings-details summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  color: var(--primary);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.onboarding-shell {
+  display: grid;
+  gap: 16px;
+}
+
+.onboarding-intro,
+.onboarding-actions,
+.setup-section {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 24px;
+  background: rgba(24, 24, 27, 0.82);
+  backdrop-filter: blur(20px);
+}
+
+.setup-section {
+  display: grid;
+  gap: 18px;
+}
+
+.setup-section.compact {
+  gap: 14px;
+}
+
+.choice-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.choice-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.choice-grid.training,
+.choice-grid.wearable {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.choice-tile {
+  position: relative;
+  min-height: 190px;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.026);
+  color: var(--text);
+  cursor: pointer;
+  text-transform: none;
+}
+
+.choice-tile input {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary);
+}
+
+.choice-tile:has(input:checked) {
+  border-color: rgba(180, 197, 255, 0.58);
+  background: rgba(180, 197, 255, 0.08);
+}
+
 .integration-card {
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -1659,6 +1867,13 @@ code {
   align-content: center;
 }
 
+.empty-state-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .login-wrap {
   min-height: 100vh;
   display: grid;
@@ -1785,7 +2000,7 @@ code {
     bottom: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
     border-top: 1px solid var(--line);
     background: rgba(19, 19, 21, 0.94);
     backdrop-filter: blur(20px);
@@ -1838,6 +2053,13 @@ code {
   .nutrition-hero-grid {
     grid-template-columns: 1fr;
   }
+
+  .choice-grid,
+  .choice-grid.training,
+  .choice-grid.wearable,
+  .import-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 720px) {
@@ -1865,6 +2087,33 @@ code {
   .trend-row,
   .exercise-detail-grid {
     grid-template-columns: 1fr;
+  }
+
+  .settings-summary,
+  .onboarding-intro,
+  .onboarding-actions,
+  .settings-row {
+    align-items: stretch;
+    grid-template-columns: 1fr;
+    flex-direction: column;
+  }
+
+  .settings-chip-row,
+  .settings-row-actions {
+    justify-content: flex-start;
+  }
+
+  .settings-inline-form,
+  .choice-grid,
+  .choice-grid.two,
+  .choice-grid.training,
+  .choice-grid.wearable,
+  .import-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .choice-tile {
+    min-height: 160px;
   }
 
   .energy-card {

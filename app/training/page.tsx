@@ -1,7 +1,7 @@
 import { AppFrame } from "@/app/components/app-frame";
 import { TrainingCommandCenter } from "@/app/components/training-command-center";
 import { CommandHeader } from "@/app/components/ui-primitives";
-import { requireUser } from "@/lib/auth/session";
+import { requireOnboardedUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, appTimeZone, displayDate, kgToLb, localDateKey, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { nextTrainingSplitAfterWorkoutTitle, splitFromWorkoutTitle } from "@/lib/training-split";
@@ -33,7 +33,7 @@ export default async function TrainingPage({
 }: {
   searchParams: Promise<{ notice?: string; error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireOnboardedUser();
   const params = await searchParams;
   const today = startOfUtcDay(new Date());
   const trainingStart = addUtcDays(today, -89);

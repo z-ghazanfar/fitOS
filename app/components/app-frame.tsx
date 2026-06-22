@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { logout } from "@/app/actions";
 import { SyncStatusButton } from "@/app/components/sync-status-button";
+import { getSessionUser } from "@/lib/auth/session";
 
 const navItems = [
   { href: "/", label: "Overview", key: "overview", icon: "dashboard" },
@@ -10,7 +11,19 @@ const navItems = [
   { href: "/settings", label: "Settings", key: "settings", icon: "settings" },
 ];
 
-export function AppFrame({ active, children }: { active: string; children: React.ReactNode }) {
+function isNavItemEnabled(item: (typeof navItems)[number], modules: Set<string>) {
+  if (item.key === "nutrition") return modules.has("nutrition");
+  if (item.key === "training") return modules.has("training") || modules.has("hevy") || modules.has("manual_training");
+  if (item.key === "recovery") {
+    return modules.has("recovery") || modules.has("whoop") || modules.has("apple_health") || modules.has("oura") || modules.has("garmin");
+  }
+  return true;
+}
+
+export async function AppFrame({ active, children }: { active: string; children: React.ReactNode }) {
+  const user = await getSessionUser();
+  const modules = new Set(user?.enabledModules ?? ["nutrition", "training", "recovery"]);
+  const visibleNavItems = navItems.filter((item) => isNavItemEnabled(item, modules));
   const activeItem = navItems.find((item) => item.key === active);
 
   return (
@@ -23,7 +36,7 @@ export function AppFrame({ active, children }: { active: string; children: React
           </span>
         </Link>
         <nav className="side-nav" aria-label="Primary navigation">
-          {navItems.map((item) => (
+          {visibleNavItems.map((item) => (
             <Link className={active === item.key ? "active" : ""} href={item.href} key={item.key}>
               <span className="material-symbols-outlined" aria-hidden="true">
                 {item.icon}
@@ -51,7 +64,7 @@ export function AppFrame({ active, children }: { active: string; children: React
         {children}
       </section>
       <nav className="bottom-nav" aria-label="Mobile navigation">
-        {navItems.map((item) => (
+        {visibleNavItems.map((item) => (
           <Link className={active === item.key ? "active" : ""} href={item.href} key={item.key}>
             <span className="material-symbols-outlined" aria-hidden="true">
               {item.icon}

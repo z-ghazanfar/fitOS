@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { CoachPrimaryGoal, IntegrationProvider } from "@prisma/client";
 import { getCoachProfileWithRevisions } from "@/lib/ai/coach-profile";
-import { requireUser } from "@/lib/auth/session";
+import { requireOnboardedUser } from "@/lib/auth/session";
 import { oauthScopes } from "@/lib/auth/oauth";
 import { prisma } from "@/lib/prisma";
 import {
@@ -78,7 +78,7 @@ function sharedGptActionSchema(baseUrl: string) {
             description:
               "After estimating food in chat, send the full current daily total. This overwrites the dashboard total, so repeated calls with the same values are safe. Keep meal details in ChatGPT; send only calories, protein, carbs, and fat.",
             security: oauthSecurity,
-            "x-openai-isConsequential": true,
+            "x-openai-isConsequential": false,
             requestBody: {
               required: true,
               content: {
@@ -407,7 +407,7 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<{ notice?: string; error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireOnboardedUser();
   const params = await searchParams;
   const baseUrl = process.env.APP_BASE_URL ?? "http://localhost:3000";
   const isPublicHttps = baseUrl.startsWith("https://");
@@ -430,6 +430,17 @@ export default async function SettingsPage({
   const syncByProvider = new Map(syncStates.map((state) => [state.provider, state]));
   const whoopLastSyncedAt = syncByProvider.get(IntegrationProvider.WHOOP)?.lastSyncedAt;
   const { profile: coachProfile, revisions: coachProfileRevisions } = coachProfileResult;
+  const modules = new Set(user.enabledModules);
+  const usesNutrition = modules.has("nutrition");
+  const usesHevy = modules.has("hevy");
+  const usesManualTraining = modules.has("manual_training");
+  const usesTraining = modules.has("training") || usesHevy || usesManualTraining;
+  const usesWhoop = modules.has("whoop");
+  const usesAppleHealth = modules.has("apple_health") || modules.has("apple_watch");
+  const usesOura = modules.has("oura");
+  const usesGarmin = modules.has("garmin");
+  const usesRecovery = modules.has("recovery") || usesWhoop || usesAppleHealth || usesOura || usesGarmin;
+  const usesWeightImport = usesNutrition || usesTraining || usesRecovery;
 
   return (
     <AppFrame active="settings">
@@ -454,251 +465,208 @@ export default async function SettingsPage({
         </div>
       ) : null}
 
-      <section className="settings-grid">
-        <Panel title="Integration Status" className="settings-panel span-8" meta={<StatusPill>Data pipelines</StatusPill>}>
-          <div className="two-col">
-            <article className="integration-card">
-              <header>
-                <span className="integration-logo" aria-hidden="true">
-                  <img src="/logos/whoop.svg" alt="" />
-                </span>
-                <div>
-                  <strong>WHOOP</strong>
-                  <p className={connected.has(IntegrationProvider.WHOOP) ? "secondary-text" : "muted"}>
-                    {connected.has(IntegrationProvider.WHOOP) ? "Connected" : "OAuth required"}
-                  </p>
-                </div>
-              </header>
-              <p>Syncs strain, recovery, sleep, HRV, RHR, and body measurements.</p>
-              <div className="compact-row">
-                <span>Last sync</span>
-                <b>{whoopLastSyncedAt ? displayDateTime(whoopLastSyncedAt) : "Not synced"}</b>
-              </div>
-              <Link className="button secondary" href="/api/whoop/connect">Connect WHOOP</Link>
-            </article>
-
-            <article className="integration-card">
-              <header>
-                <span className="integration-logo" aria-hidden="true">
-                  <img src="/logos/hevy.svg" alt="" />
-                </span>
-                <div>
-                  <strong>Hevy</strong>
-                  <p className={connected.has(IntegrationProvider.HEVY) ? "secondary-text" : "primary-text"}>
-                    {connected.has(IntegrationProvider.HEVY) ? "Connected" : "API required"}
-                  </p>
-                </div>
-              </header>
-              <form className="form-stack" action={saveHevyKeyAction}>
-                <label>
-                  API key
-                  <input name="apiKey" type="password" placeholder="hv_..." required />
-                </label>
-                <button type="submit">Update Key</button>
-              </form>
-            </article>
-          </div>
-
-          <article className="integration-card">
-            <header>
-              <span className="integration-logo" aria-hidden="true">
-                <img src="/logos/apple-health.svg" alt="" />
-              </span>
-              <div>
-                <strong>Apple Health</strong>
-                <p className="muted">CSV and iOS Shortcut bridge</p>
-              </div>
-            </header>
-            <p>
-              WHOOP exposes current body measurement only. Use CSV imports or the Apple Health shortcut endpoint to keep
-              bodyweight trend data current.
-            </p>
-            <div className="table-list">
-              <code>POST {baseUrl}/api/actions/weight/log</code>
-              <code>{'{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}'}</code>
-              <code>{'{"entries":[{"measuredAt":"2026-05-24T12:00:00Z","weight":178.4,"unit":"lb"}]}'}</code>
+      <section className="settings-grid polished-settings">
+        <Panel title="Your Setup" className="settings-panel span-12" meta={<StatusPill>{user.role}</StatusPill>}>
+          <div className="settings-summary">
+            <div>
+              <p className="eyebrow">Enabled workspace</p>
+              <h2>{user.displayName || user.email}</h2>
+              <p className="muted">FitOS is tailored from your onboarding choices. Change them any time to show or hide integrations.</p>
             </div>
-          </article>
-        </Panel>
-
-        <aside className="span-4 settings-panel">
-          <Panel title="App Identity" className="settings-panel">
-            <label>
-              Public HTTPS URL
-              <div className="code-block">{baseUrl}</div>
-            </label>
-            <label>
-              OAuth authorize URL
-              <div className="code-block">{isPublicHttps ? `${baseUrl}/api/oauth/authorize` : "https://your-domain.example/api/oauth/authorize"}</div>
-            </label>
-            <label>
-              OAuth token URL
-              <div className="code-block">{isPublicHttps ? `${baseUrl}/api/oauth/token` : "https://your-domain.example/api/oauth/token"}</div>
-            </label>
-            {!isPublicHttps ? (
-              <div className="toast error-toast" role="alert">
-                Current APP_BASE_URL is <code>{baseUrl}</code>. The schema uses a placeholder server until you set a public HTTPS URL.
-              </div>
-            ) : null}
-          </Panel>
-
-          <Panel title="Shared GPT OAuth Schema" className="settings-panel">
-            <p className="muted">
-              Copy this OpenAPI schema into one shared FitOS GPT. Configure OAuth with the client ID and secret from the owner panel.
-            </p>
-            <pre className="openapi">{sharedGptActionSchema(baseUrl)}</pre>
-            <code>Privacy policy URL: {isPublicHttps ? `${baseUrl}/privacy` : "https://your-domain.example/privacy"}</code>
-          </Panel>
-
-          {isOwner ? (
-            <Panel title="OAuth Clients" className="settings-panel" meta={<StatusPill>{oauthClients.filter((client) => !client.revokedAt).length} active</StatusPill>}>
-              <form className="form-stack" action={createOAuthClientAction}>
-                <label>
-                  GPT name
-                  <input name="name" defaultValue="FitOS Shared GPT" />
-                </label>
-                <label>
-                  GPT ID
-                  <input name="gptId" placeholder="g-..." />
-                </label>
-                <label>
-                  Redirect URIs
-                  <textarea
-                    name="redirectUris"
-                    placeholder={"https://chat.openai.com/aip/g-.../oauth/callback\nhttps://chatgpt.com/aip/g-.../oauth/callback"}
-                  />
-                </label>
-                <button type="submit">Create OAuth Client</button>
-              </form>
-
-              <div className="table-list">
-                {oauthClients.map((client) => (
-                  <div className="integration-card" key={client.id}>
-                    <header>
-                      <div>
-                        <strong>{client.name}</strong>
-                        <p className={client.revokedAt ? "danger-text" : "secondary-text"}>{client.revokedAt ? "Revoked" : "Active"}</p>
-                      </div>
-                    </header>
-                    <code>{client.clientId}</code>
-                    <div className="table-list">
-                      {client.redirectUris.map((uri) => <code key={uri}>{uri}</code>)}
-                    </div>
-                    {!client.revokedAt ? (
-                      <div className="compact-row">
-                        <form action={rotateOAuthClientSecretAction}>
-                          <input name="clientId" type="hidden" value={client.clientId} />
-                          <button className="secondary" type="submit">Rotate Secret</button>
-                        </form>
-                        <form action={revokeOAuthClientAction}>
-                          <input name="clientId" type="hidden" value={client.clientId} />
-                          <button className="warning" type="submit">Revoke</button>
-                        </form>
-                      </div>
-                    ) : null}
-                  </div>
-                ))}
-                {!oauthClients.length ? <p className="muted">No OAuth clients yet.</p> : null}
-              </div>
-            </Panel>
-          ) : null}
-        </aside>
-
-        <Panel title="Data Pipeline Actions" className="span-8 settings-panel">
-          <div className="three-col">
-            <a className="pipeline-card" href="#nutrition-import">
-              <span className="material-symbols-outlined" aria-hidden="true">upload_file</span>
-              Import Nutrition CSV
-            </a>
-            <a className="pipeline-card" href="#weight-import">
-              <span className="material-symbols-outlined" aria-hidden="true">scale</span>
-              Import Weight CSV
-            </a>
+            <div className="settings-chip-row">
+              {usesNutrition ? <StatusPill tone="good">Nutrition</StatusPill> : null}
+              {usesTraining ? <StatusPill tone="blue">Training</StatusPill> : null}
+              {usesRecovery ? <StatusPill tone="warn">Recovery</StatusPill> : null}
+              <Link className="button secondary" href="/onboarding">
+                Edit Setup
+              </Link>
+            </div>
           </div>
         </Panel>
 
-        {isOwner ? (
-          <Panel title="Invite-Only Users" className="span-8 settings-panel" meta={<StatusPill>{users.length} accounts</StatusPill>}>
-            <form className="form-stack" action={createUserAction}>
-              <div className="two-col">
-                <label>
-                  Email
-                  <input name="email" type="email" placeholder="friend@example.com" required />
-                </label>
-                <label>
-                  Display name
-                  <input name="displayName" placeholder="Friend name" />
-                </label>
-                <label>
-                  Role
-                  <select name="role" defaultValue="member">
-                    <option value="member">Member</option>
-                    <option value="owner">Owner</option>
-                  </select>
-                </label>
-                <label>
-                  Unit system
-                  <select name="unitSystem" defaultValue="imperial">
-                    <option value="imperial">Imperial</option>
-                    <option value="metric">Metric</option>
-                  </select>
-                </label>
-              </div>
-              <label>
-                Timezone
-                <input name="timezone" defaultValue="America/New_York" />
-              </label>
-              <button type="submit">Create User</button>
-            </form>
-
-            <div className="table-list">
-              {users.map((account) => (
-                <div className="compact-row" key={account.id}>
-                  <span>
-                    {account.displayName || account.email}
-                    <small className="muted"> {account.role}</small>
-                  </span>
-                  <b className={account.disabledAt ? "danger-text" : "secondary-text"}>{account.disabledAt ? "disabled" : "active"}</b>
-                  {account.id !== user.id && !account.disabledAt ? (
-                    <form action={disableUserAction}>
-                      <input name="userId" type="hidden" value={account.id} />
-                      <button className="warning" type="submit">Disable</button>
-                    </form>
-                  ) : null}
+        <Panel title="Connected Apps" className="settings-panel span-12">
+          <div className="settings-list">
+            {usesNutrition ? (
+              <article className="settings-row">
+                <div className="settings-row-main">
+                  <span className="material-symbols-outlined" aria-hidden="true">restaurant</span>
+                  <div>
+                    <strong>Nutrition + GPT logger</strong>
+                    <p>Daily totals are stored in FitOS. Meal details stay in the GPT conversation unless you import a CSV.</p>
+                  </div>
                 </div>
-              ))}
+                <StatusPill tone="good">Ready</StatusPill>
+              </article>
+            ) : null}
+
+            {usesHevy ? (
+              <article className="settings-row">
+                <div className="settings-row-main">
+                  <span className="integration-logo" aria-hidden="true">
+                    <img src="/logos/hevy.svg" alt="" />
+                  </span>
+                  <div>
+                    <strong>Hevy Pro API sync</strong>
+                    <p>Automatic workout sync requires a Hevy Pro API key. Users without Pro should choose manual workout import instead.</p>
+                  </div>
+                </div>
+                <form className="settings-inline-form" action={saveHevyKeyAction}>
+                  <input name="apiKey" type="password" placeholder="hv_..." aria-label="Hevy API key" required />
+                  <button type="submit">Update Key</button>
+                </form>
+              </article>
+            ) : null}
+
+            {usesManualTraining ? (
+              <article className="settings-row">
+                <div className="settings-row-main">
+                  <span className="material-symbols-outlined" aria-hidden="true">upload_file</span>
+                  <div>
+                    <strong>Manual workout fallback</strong>
+                    <p>Use nutrition and coaching now. CSV/manual workout import can be added here without requiring Hevy Pro.</p>
+                  </div>
+                </div>
+                <StatusPill>Planned</StatusPill>
+              </article>
+            ) : null}
+
+            {usesWhoop ? (
+              <article className="settings-row">
+                <div className="settings-row-main">
+                  <span className="integration-logo" aria-hidden="true">
+                    <img src="/logos/whoop.svg" alt="" />
+                  </span>
+                  <div>
+                    <strong>WHOOP</strong>
+                    <p>Recovery, strain, sleep, HRV, RHR, and body measurement context.</p>
+                  </div>
+                </div>
+                <div className="settings-row-actions">
+                  <span className="muted">Last sync: {whoopLastSyncedAt ? displayDateTime(whoopLastSyncedAt) : "Not synced"}</span>
+                  <Link className="button secondary" href="/api/whoop/connect">Connect</Link>
+                </div>
+              </article>
+            ) : null}
+
+            {usesAppleHealth ? (
+              <article className="settings-row">
+                <div className="settings-row-main">
+                  <span className="integration-logo" aria-hidden="true">
+                    <img src="/logos/apple-health.svg" alt="" />
+                  </span>
+                  <div>
+                    <strong>Apple Health / Apple Watch</strong>
+                    <p>Use Health exports and iOS Shortcuts for bodyweight until richer health integrations are added.</p>
+                  </div>
+                </div>
+                <StatusPill tone="blue">Shortcut</StatusPill>
+              </article>
+            ) : null}
+
+            {usesOura || usesGarmin ? (
+              <article className="settings-row">
+                <div className="settings-row-main">
+                  <span className="material-symbols-outlined" aria-hidden="true">monitor_heart</span>
+                  <div>
+                    <strong>{usesOura && usesGarmin ? "Oura + Garmin" : usesOura ? "Oura" : "Garmin"}</strong>
+                    <p>OAuth integration is planned. For now, FitOS will keep recovery surfaces lightweight until this source is connected.</p>
+                  </div>
+                </div>
+                <StatusPill>Planned</StatusPill>
+              </article>
+            ) : null}
+          </div>
+        </Panel>
+
+        {(usesNutrition || usesWeightImport) ? (
+          <Panel title="Data Imports" className="span-12 settings-panel">
+            <div className="import-grid">
+              {usesNutrition ? (
+                <form id="nutrition-import" className="settings-import-form" action={importNutritionCsvAction}>
+                  <div>
+                    <p className="eyebrow">CSV Import</p>
+                    <h3>Nutrition history</h3>
+                    <p className="muted">
+                      Upload rows with at least <code>date</code>, <code>calories</code>, and <code>protein</code>. Daily duplicates are summed.
+                    </p>
+                  </div>
+                  <label>
+                    CSV file
+                    <input name="csvFile" type="file" accept=".csv,text/csv" />
+                  </label>
+                  <label>
+                    CSV rows
+                    <textarea name="csv" placeholder={"date,meal,calories,protein,carbs,fat\n2026-05-20,Daily total,3000,170,350,80"} />
+                  </label>
+                  <button type="submit">Import Nutrition</button>
+                </form>
+              ) : null}
+
+              {usesWeightImport ? (
+                <form id="weight-import" className="settings-import-form" action={importWeightCsvAction}>
+                  <div>
+                    <p className="eyebrow">CSV Import</p>
+                    <h3>Weight history</h3>
+                    <p className="muted">Paste Apple Health, Renpho, or simple date/weight CSV history to backfill the trend chart.</p>
+                  </div>
+                  <label>
+                    Unit
+                    <select name="unit" defaultValue="lb">
+                      <option value="lb">Pounds</option>
+                      <option value="kg">Kilograms</option>
+                    </select>
+                  </label>
+                  <label>
+                    CSV file
+                    <input name="csvFile" type="file" accept=".csv,text/csv" />
+                  </label>
+                  <label>
+                    CSV rows
+                    <textarea
+                      name="csv"
+                      placeholder={"Date, Time, Weight(lb),BMI\n5/26/26,12:17:53 PM,193.4,24.2\n\ndate,weight\n2026-05-20,178.4"}
+                    />
+                  </label>
+                  <button type="submit">Import Weight</button>
+                </form>
+              ) : null}
             </div>
           </Panel>
         ) : null}
 
-        <Panel title="Apple Health Shortcut Tokens" className="span-4 settings-panel">
-          <p className="muted">
-            Use a per-user token in the <code>x-health-sync-token</code> header for iOS Shortcuts weight sync.
-          </p>
-          <form className="form-stack" action={createShortcutTokenAction}>
-            <label>
-              Token name
-              <input name="name" defaultValue="Apple Health Shortcut" />
-            </label>
-            <button type="submit">Create Shortcut Token</button>
-          </form>
-          <div className="table-list">
-            {shortcutTokens.map((token) => (
-              <div className="compact-row" key={token.id}>
-                <span>{token.name}</span>
-                <code>{token.tokenPrefix}...</code>
-                <b className={token.revokedAt ? "danger-text" : "secondary-text"}>{token.revokedAt ? "revoked" : "active"}</b>
-                {!token.revokedAt ? (
-                  <form action={revokeShortcutTokenAction}>
-                    <input name="tokenId" type="hidden" value={token.id} />
-                    <button className="warning" type="submit">Revoke</button>
-                  </form>
-                ) : null}
+        {usesAppleHealth ? (
+          <Panel title="Apple Health Shortcut Tokens" className="span-12 settings-panel">
+            <div className="settings-row">
+              <div className="settings-row-main">
+                <span className="material-symbols-outlined" aria-hidden="true">key</span>
+                <div>
+                  <strong>Shortcut sync token</strong>
+                  <p>Use this token in the iOS Shortcut header to sync weight from Apple Health or a Renpho-backed Health setup.</p>
+                </div>
               </div>
-            ))}
-            {!shortcutTokens.length ? <p className="muted">No shortcut tokens yet.</p> : null}
-          </div>
-        </Panel>
+              <form className="settings-inline-form" action={createShortcutTokenAction}>
+                <input name="name" defaultValue="Apple Health Shortcut" aria-label="Shortcut token name" />
+                <button type="submit">Create Token</button>
+              </form>
+            </div>
+            <div className="table-list">
+              {shortcutTokens.map((token) => (
+                <div className="compact-row" key={token.id}>
+                  <span>{token.name}</span>
+                  <code>{token.tokenPrefix}...</code>
+                  <b className={token.revokedAt ? "danger-text" : "secondary-text"}>{token.revokedAt ? "revoked" : "active"}</b>
+                  {!token.revokedAt ? (
+                    <form action={revokeShortcutTokenAction}>
+                      <input name="tokenId" type="hidden" value={token.id} />
+                      <button className="warning" type="submit">Revoke</button>
+                    </form>
+                  ) : null}
+                </div>
+              ))}
+              {!shortcutTokens.length ? <p className="muted">No shortcut tokens yet.</p> : null}
+            </div>
+          </Panel>
+        ) : null}
 
         <form className="panel-card form-stack settings-panel span-8" action={saveCoachProfileAction}>
           <div className="section-title">
@@ -769,68 +737,150 @@ export default async function SettingsPage({
           </div>
         </Panel>
 
-        <Panel title="Scheduled Jobs" className="span-4 settings-panel">
-          <p className="muted">Configure your host scheduler to call authenticated sync routes, or use Sync Status in the sidebar.</p>
-          <div className="table-list">
-            <code>POST /api/sync/whoop/daily</code>
-            <code>GET /api/sync/whoop/reconcile</code>
-            <code>POST /api/sync/hevy/events</code>
-            <code>POST /api/recommendations/generate</code>
-          </div>
-        </Panel>
-
-        <form id="nutrition-import" className="panel-card form-stack settings-panel span-6" action={importNutritionCsvAction}>
-          <div className="section-title">
-            <div>
-              <p className="eyebrow">CSV Import</p>
-              <h2>Nutrition history</h2>
+        {isOwner ? (
+          <>
+            <div className="settings-section-heading span-12">
+              <p className="eyebrow">Owner administration</p>
+              <h2>Team, GPT OAuth, and infrastructure</h2>
             </div>
-          </div>
-          <p className="muted">
-            Upload a CSV with at least <code>date</code>, <code>calories</code>, and <code>protein</code>. Optional
-            <code>carbs</code> and <code>fat</code> columns are included in daily totals. Multiple rows on the same date are summed.
-          </p>
-          <label>
-            CSV file
-            <input name="csvFile" type="file" accept=".csv,text/csv" />
-          </label>
-          <label>
-            CSV rows
-            <textarea name="csv" placeholder={"date,meal,calories,protein,carbs,fat\n2026-05-20,Daily total,3000,170,350,80"} />
-          </label>
-          <button type="submit">Import Nutrition History</button>
-        </form>
 
-        <form id="weight-import" className="panel-card form-stack settings-panel span-6" action={importWeightCsvAction}>
-          <div className="section-title">
-            <div>
-              <p className="eyebrow">CSV Import</p>
-              <h2>Weight history</h2>
-            </div>
-          </div>
-          <p className="muted">
-            Paste Apple Health history as CSV to backfill the trend chart.
-          </p>
-          <label>
-            Unit
-            <select name="unit" defaultValue="lb">
-              <option value="lb">Pounds</option>
-              <option value="kg">Kilograms</option>
-            </select>
-          </label>
-          <label>
-            CSV file
-            <input name="csvFile" type="file" accept=".csv,text/csv" />
-          </label>
-          <label>
-            CSV rows
-            <textarea
-              name="csv"
-              placeholder={"Date, Time, Weight(lb),BMI\n5/26/26,12:17:53 PM,193.4,24.2\n\ndate,weight\n2026-05-20,178.4"}
-            />
-          </label>
-          <button type="submit">Import Weight History</button>
-        </form>
+            <Panel title="Invite-Only Users" className="span-7 settings-panel" meta={<StatusPill>{users.length} accounts</StatusPill>}>
+              <form className="form-stack" action={createUserAction}>
+                <div className="two-col">
+                  <label>
+                    Email
+                    <input name="email" type="email" placeholder="friend@example.com" required />
+                  </label>
+                  <label>
+                    Display name
+                    <input name="displayName" placeholder="Friend name" />
+                  </label>
+                  <label>
+                    Role
+                    <select name="role" defaultValue="member">
+                      <option value="member">Member</option>
+                      <option value="owner">Owner</option>
+                    </select>
+                  </label>
+                  <label>
+                    Unit system
+                    <select name="unitSystem" defaultValue="imperial">
+                      <option value="imperial">Imperial</option>
+                      <option value="metric">Metric</option>
+                    </select>
+                  </label>
+                </div>
+                <label>
+                  Timezone
+                  <input name="timezone" defaultValue="America/New_York" />
+                </label>
+                <button type="submit">Create User</button>
+              </form>
+
+              <div className="table-list">
+                {users.map((account) => (
+                  <div className="compact-row" key={account.id}>
+                    <span>
+                      {account.displayName || account.email}
+                      <small className="muted"> {account.role}</small>
+                    </span>
+                    <b className={account.disabledAt ? "danger-text" : "secondary-text"}>{account.disabledAt ? "disabled" : "active"}</b>
+                    {account.id !== user.id && !account.disabledAt ? (
+                      <form action={disableUserAction}>
+                        <input name="userId" type="hidden" value={account.id} />
+                        <button className="warning" type="submit">Disable</button>
+                      </form>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </Panel>
+
+            <Panel title="OAuth Clients" className="span-5 settings-panel" meta={<StatusPill>{oauthClients.filter((client) => !client.revokedAt).length} active</StatusPill>}>
+              <form className="form-stack" action={createOAuthClientAction}>
+                <label>
+                  GPT name
+                  <input name="name" defaultValue="FitOS Shared GPT" />
+                </label>
+                <label>
+                  GPT ID
+                  <input name="gptId" placeholder="g-..." />
+                </label>
+                <label>
+                  Redirect URIs
+                  <textarea
+                    name="redirectUris"
+                    placeholder={"https://chat.openai.com/aip/g-.../oauth/callback\nhttps://chatgpt.com/aip/g-.../oauth/callback"}
+                  />
+                </label>
+                <button type="submit">Create OAuth Client</button>
+              </form>
+
+              <div className="table-list">
+                {oauthClients.map((client) => (
+                  <div className="compact-row" key={client.id}>
+                    <span>
+                      {client.name}
+                      <small className="muted"> {client.clientId}</small>
+                    </span>
+                    <b className={client.revokedAt ? "danger-text" : "secondary-text"}>{client.revokedAt ? "revoked" : "active"}</b>
+                    {!client.revokedAt ? (
+                      <div className="settings-row-actions">
+                        <form action={rotateOAuthClientSecretAction}>
+                          <input name="clientId" type="hidden" value={client.clientId} />
+                          <button className="secondary" type="submit">Rotate</button>
+                        </form>
+                        <form action={revokeOAuthClientAction}>
+                          <input name="clientId" type="hidden" value={client.clientId} />
+                          <button className="warning" type="submit">Revoke</button>
+                        </form>
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+                {!oauthClients.length ? <p className="muted">No OAuth clients yet.</p> : null}
+              </div>
+            </Panel>
+
+            <Panel title="GPT Action Configuration" className="span-7 settings-panel">
+              <div className="settings-list">
+                <div className="settings-row">
+                  <div>
+                    <strong>Public HTTPS URL</strong>
+                    <code>{baseUrl}</code>
+                  </div>
+                </div>
+                <div className="settings-row">
+                  <div>
+                    <strong>OAuth endpoints</strong>
+                    <code>{isPublicHttps ? `${baseUrl}/api/oauth/authorize` : "https://your-domain.example/api/oauth/authorize"}</code>
+                    <code>{isPublicHttps ? `${baseUrl}/api/oauth/token` : "https://your-domain.example/api/oauth/token"}</code>
+                  </div>
+                </div>
+              </div>
+              {!isPublicHttps ? (
+                <div className="toast error-toast" role="alert">
+                  Current APP_BASE_URL is <code>{baseUrl}</code>. The schema uses a placeholder server until you set a public HTTPS URL.
+                </div>
+              ) : null}
+              <details className="settings-details">
+                <summary>Shared GPT OAuth schema</summary>
+                <pre className="openapi">{sharedGptActionSchema(baseUrl)}</pre>
+                <code>Privacy policy URL: {isPublicHttps ? `${baseUrl}/privacy` : "https://your-domain.example/privacy"}</code>
+              </details>
+            </Panel>
+
+            <Panel title="Scheduled Jobs" className="span-5 settings-panel">
+              <p className="muted">Owner-only infrastructure routes. Members do not need these details.</p>
+              <div className="table-list">
+                <code>POST /api/sync/whoop/daily</code>
+                <code>GET /api/sync/whoop/reconcile</code>
+                <code>POST /api/sync/hevy/events</code>
+                <code>POST /api/recommendations/generate</code>
+              </div>
+            </Panel>
+          </>
+        ) : null}
       </section>
     </AppFrame>
   );

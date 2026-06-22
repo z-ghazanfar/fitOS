@@ -1,7 +1,7 @@
 import { AppFrame } from "@/app/components/app-frame";
 import { NutritionDensityChart } from "@/app/components/interactive-chart";
 import { CommandHeader, MacroBar, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
-import { requireUser } from "@/lib/auth/session";
+import { requireOnboardedUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, displayDate, kgToLb, yyyyMmDd } from "@/lib/dates";
 import { nutritionDateFromKey, nutritionDateKey } from "@/lib/nutrition";
@@ -20,7 +20,7 @@ export default async function NutritionPage({
 }: {
   searchParams: Promise<{ notice?: string; error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireOnboardedUser();
   const params = await searchParams;
   const today = nutritionDateFromKey(nutritionDateKey(new Date()));
   const trendStart = addUtcDays(today, -89);

@@ -21,6 +21,20 @@ import { lbToKg, yyyyMmDd } from "@/lib/dates";
 import { nutritionDateFromKey, nutritionDateKey, setDailyNutritionTotal } from "@/lib/nutrition";
 
 const sharedGptScopes = oauthScopes.filter((scope) => scope !== "weight:write");
+const validOnboardingModules = new Set([
+  "nutrition",
+  "coach",
+  "training",
+  "manual_training",
+  "recovery",
+  "hevy",
+  "apple_health",
+  "apple_watch",
+  "whoop",
+  "oura",
+  "garmin",
+  "onboarding_complete",
+]);
 
 function syncMessage(params: Record<string, string | number>) {
   return `/?${new URLSearchParams(
@@ -41,6 +55,11 @@ async function setSettingsSecretFlash(value: Record<string, string>) {
 
 function randomTemporaryPassword() {
   return `FitOS-${crypto.randomBytes(9).toString("base64url")}`;
+}
+
+function safeSettingsReturn(value: FormDataEntryValue | null) {
+  const raw = typeof value === "string" ? value : "";
+  return raw === "/onboarding" || raw === "/" ? raw : "/settings";
 }
 
 function chatGptRedirectUris(gptId: string) {
@@ -181,6 +200,51 @@ export async function saveHevyKeyAction(formData: FormData) {
     await saveHevyApiKey(user.id, apiKey);
   }
   redirect("/settings");
+}
+
+export async function saveOnboardingPreferencesAction(formData: FormData) {
+  const user = await requireUser();
+  const selectedModules = formData
+    .getAll("modules")
+    .map((value) => String(value))
+    .filter((value) => validOnboardingModules.has(value));
+  const moduleSet = new Set(selectedModules);
+  const trainingSource = String(formData.get("trainingSource") ?? "none");
+  const wearableSource = String(formData.get("wearableSource") ?? "none");
+  const unitSystem = String(formData.get("unitSystem") ?? user.unitSystem) === "metric" ? "metric" : "imperial";
+  const timezone = String(formData.get("timezone") ?? user.timezone ?? "America/New_York").trim() || "America/New_York";
+  const returnTo = safeSettingsReturn(formData.get("returnTo"));
+
+  moduleSet.add("coach");
+  moduleSet.add("onboarding_complete");
+
+  if (trainingSource === "hevy") {
+    moduleSet.add("training");
+    moduleSet.add("hevy");
+  } else if (trainingSource === "manual") {
+    moduleSet.add("training");
+    moduleSet.add("manual_training");
+  }
+
+  if (wearableSource === "apple_health") {
+    moduleSet.add("recovery");
+    moduleSet.add("apple_health");
+    moduleSet.add("apple_watch");
+  } else if (wearableSource === "whoop" || wearableSource === "oura" || wearableSource === "garmin") {
+    moduleSet.add("recovery");
+    moduleSet.add(wearableSource);
+  }
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      enabledModules: Array.from(moduleSet).sort(),
+      timezone,
+      unitSystem,
+    },
+  });
+
+  redirect(`${returnTo}?notice=Setup%20preferences%20saved.`);
 }
 
 export async function saveCoachProfileAction(formData: FormData) {

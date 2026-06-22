@@ -1,7 +1,7 @@
 import { AppFrame } from "@/app/components/app-frame";
 import { InteractiveChart } from "@/app/components/interactive-chart";
 import { CommandHeader, EmptyState, MetricCard, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
-import { requireUser } from "@/lib/auth/session";
+import { requireOnboardedUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, displayDate, displayDateTime, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
@@ -29,7 +29,7 @@ export default async function RecoveryPage({
 }: {
   searchParams: Promise<{ notice?: string; error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireOnboardedUser();
   const params = await searchParams;
   const today = startOfUtcDay(new Date());
   const start = addUtcDays(today, -89);
@@ -141,7 +141,12 @@ export default async function RecoveryPage({
               series={[{ key: "weight", label: "Bodyweight", color: "#b4c5ff", unit: "lb", decimals: 1, zeroBaseline: false, yAxisStep: 2, yAxisDecimals: 0 }]}
             />
           ) : (
-            <EmptyState title="Historical weight needs import" detail="Use an Apple Health CSV export to backfill trend data." />
+            <EmptyState title="Historical weight needs import" detail="Import Apple Health, Renpho, or simple date/weight CSV history.">
+              <a className="button secondary" href="/settings#weight-import">
+                <span className="material-symbols-outlined" aria-hidden="true">scale</span>
+                Import Weight CSV
+              </a>
+            </EmptyState>
           )}
         </Panel>
       </section>

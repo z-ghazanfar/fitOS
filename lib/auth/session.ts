@@ -86,6 +86,18 @@ export async function requireUser() {
   return user;
 }
 
+export function hasCompletedOnboarding(user: { enabledModules: string[] }) {
+  return user.enabledModules.includes("onboarding_complete");
+}
+
+export async function requireOnboardedUser() {
+  const user = await requireUser();
+  if (!hasCompletedOnboarding(user)) {
+    redirect("/onboarding");
+  }
+  return user;
+}
+
 export async function requireOwner() {
   const user = await requireUser();
   if (user.role !== "owner") {

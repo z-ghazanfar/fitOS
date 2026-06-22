@@ -76,6 +76,19 @@ model AuthAccount {
   @@index([userId])
 }
 
+model WaitlistEntry {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  displayName String?
+  status      String   @default("requested")
+  source      String   @default("signup")
+  note        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
 model IntegrationToken {
   id                    String              @id @default(cuid())
   userId                String

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 345" role="img" aria-labelledby="title">
+  <title id="title">FitOS logo</title>
+  <defs>
+    <linearGradient id="ivory" x1="94" y1="34" x2="178" y2="114" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff9ee"/>
+      <stop offset="1" stop-color="#d9d0c0"/>
+    </linearGradient>
+    <linearGradient id="sage" x1="118" y1="74" x2="173" y2="106" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b7d9a8"/>
+      <stop offset="1" stop-color="#78a56f"/>
+    </linearGradient>
+  </defs>
+  <g fill="none" fill-rule="evenodd">
+    <g transform="translate(90 22)">
+      <path d="M25 28c0-7.18 5.82-13 13-13h55c2.76 0 5 2.24 5 5v2c0 7.18-5.82 13-13 13H46v14h35c2.76 0 5 2.24 5 5v1c0 6.63-5.37 12-12 12H46v28H25V28Z" fill="url(#ivory)"/>
+      <path d="M46 49h40v4c0 7.73-6.27 14-14 14H46V49Z" fill="url(#sage)"/>
+      <circle cx="84" cy="28" r="6" fill="#7c776e"/>
+      <circle cx="112" cy="28" r="6" fill="#7c776e"/>
+      <circle cx="84" cy="56" r="6" fill="#7c776e"/>
+      <circle cx="112" cy="56" r="6" fill="#7c776e"/>
+      <circle cx="84" cy="84" r="6" fill="#86c17d"/>
+      <circle cx="56" cy="84" r="6" fill="#7c776e"/>
+      <circle cx="28" cy="84" r="6" fill="#7c776e"/>
+      <circle cx="56" cy="112" r="6" fill="#7c776e"/>
+      <circle cx="28" cy="112" r="6" fill="#7c776e"/>
+      <circle cx="112" cy="112" r="10" stroke="#c89650" stroke-width="5"/>
+    </g>
+    <text x="160" y="288" text-anchor="middle" fill="#f2ece0" font-family="Geist, Inter, ui-sans-serif, system-ui, sans-serif" font-size="76" font-weight="500" letter-spacing="3">Fit<tspan fill="#8fbd83">OS</tspan></text>
+  </g>
+</svg>

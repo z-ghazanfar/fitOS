@@ -60,69 +60,40 @@ const modules = [
 const brandLogos = [
   {
     name: "WHOOP",
-    color: "#0099E8",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <polyline points="1,9 4,9 5.5,5.5 7,12.5 8.5,9 10,9 11,6.5 12.5,11.5 14,9 17,9"
-          stroke="#0099E8" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    ),
+    source: "/logos/whoop.svg",
+    treatment: "wordmark",
   },
   {
     name: "Apple Health",
-    color: "#FF3B30",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <path d="M9 15C9 15 2.5 10.8 2.5 6.5C2.5 4.3 4.1 2.7 6 2.7C7.3 2.7 8.4 3.4 9 4.3C9.6 3.4 10.7 2.7 12 2.7C13.9 2.7 15.5 4.3 15.5 6.5C15.5 10.8 9 15 9 15Z"
-          fill="#FF3B30" />
-      </svg>
-    ),
+    source: "/logos/apple-health.svg",
+    label: "Apple Health",
+    treatment: "app-icon",
   },
   {
     name: "Hevy",
-    color: "#FF6B35",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <rect x="1.5" y="5.5" width="2.5" height="7" rx="1.2" fill="#FF6B35" />
-        <rect x="14" y="5.5" width="2.5" height="7" rx="1.2" fill="#FF6B35" />
-        <rect x="3.5" y="7" width="3.5" height="4" rx="0.8" fill="#FF6B35" />
-        <rect x="11" y="7" width="3.5" height="4" rx="0.8" fill="#FF6B35" />
-        <rect x="6.5" y="8" width="5" height="2" fill="#FF6B35" />
-      </svg>
-    ),
+    source: "/logos/hevy-dark.png",
+    label: "Hevy",
+    treatment: "icon-label",
   },
   {
     name: "Oura",
-    color: "#C8A96E",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <circle cx="9" cy="9" r="6" stroke="#C8A96E" strokeWidth="2.5" />
-        <circle cx="9" cy="9" r="2" fill="#C8A96E" opacity="0.5" />
-      </svg>
-    ),
+    source: "/logos/oura.svg",
+    treatment: "wordmark",
   },
   {
     name: "Garmin",
-    color: "#006AC9",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <path d="M9 2L15.5 14.5H9H2.5L9 2Z" stroke="#006AC9" strokeWidth="1.5" strokeLinejoin="round" fill="none" />
-        <path d="M9 6L12.5 13H9V6Z" fill="#006AC9" />
-      </svg>
-    ),
+    source: "/logos/garmin.svg",
+    treatment: "wordmark",
   },
   {
     name: "ChatGPT",
-    color: "#10A37F",
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
-        <circle cx="9" cy="9" r="7" stroke="#10A37F" strokeWidth="1.5" />
-        <path d="M9 5V9L12 11" stroke="#10A37F" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="9" cy="9" r="1.5" fill="#10A37F" />
-      </svg>
-    ),
+    source: "/logos/chatgpt.svg",
+    label: "ChatGPT",
+    treatment: "icon-label",
   },
 ] as const;
+
+const logoTrack = [...brandLogos, ...brandLogos, ...brandLogos];
 
 export function LandingExperience() {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -154,7 +125,10 @@ export function LandingExperience() {
     >
       <div className="marketing-noise" aria-hidden="true" />
       <nav className="marketing-nav" aria-label="FitOS landing navigation">
-        <Link href="/" className="marketing-brand">FitOS</Link>
+        <Link href="/" className="marketing-brand" aria-label="FitOS home">
+          <img src="/brand/fitos-mark.svg" alt="" aria-hidden="true" />
+          <span>Fit<em>OS</em></span>
+        </Link>
         <div>
           <a href="#system">How it works</a>
           <a href="#modules">Features</a>
@@ -175,7 +149,7 @@ export function LandingExperience() {
             — then tells you the one move that actually matters today. Not a generic plan. Your plan.
           </p>
           <div className="marketing-actions">
-            <Link href="/signup" className="marketing-cta">Get my AI coach</Link>
+            <Link href="/signup" className="marketing-cta">Join the beta waitlist</Link>
             <Link href="/login" className="marketing-secondary">Open my FitOS</Link>
           </div>
         </div>
@@ -244,12 +218,14 @@ export function LandingExperience() {
       <section id="system" className="marketing-section operating-strip">
         <p>Your data is already telling you what to do. FitOS is the AI that <em>translates it.</em></p>
         <div className="data-rail" aria-hidden="true">
-          {[...brandLogos, ...brandLogos, ...brandLogos, ...brandLogos].map((logo, index) => (
-            <span key={`${logo.name}-${index}`} className="logo-pill" style={{ "--logo-color": logo.color } as CSSProperties}>
-              {logo.icon}
-              <b>{logo.name}</b>
-            </span>
-          ))}
+          <div className="logo-track">
+            {logoTrack.map((logo, index) => (
+              <span key={`${logo.name}-${index}`} className={`logo-mark logo-mark-${logo.treatment}`}>
+                <img src={logo.source} alt="" loading="lazy" />
+                {"label" in logo ? <b>{logo.label}</b> : null}
+              </span>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -285,7 +261,7 @@ export function LandingExperience() {
           <p>
             FitOS works with whatever you already track. Start with food logging today — add workout tracking or connect your wearable when you're ready. No all-or-nothing setup required.
           </p>
-          <Link href="/signup" className="marketing-cta">Start for free</Link>
+          <Link href="/signup" className="marketing-cta">Request beta access</Link>
         </div>
         <div className="runway-steps">
           {["Log your first meal", "Track your workouts", "Connect your wearable", "Ask your AI coach"].map((step, index) => (
@@ -300,7 +276,7 @@ export function LandingExperience() {
       <section className="marketing-final">
         <p className="marketing-kicker">For athletes who want real answers</p>
         <h2>Your next move is already in your data. FitOS finds it.</h2>
-        <Link href="/signup" className="marketing-cta">Get my AI coach</Link>
+        <Link href="/signup" className="marketing-cta">Join the beta waitlist</Link>
       </section>
     </main>
   );

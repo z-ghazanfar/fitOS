@@ -1,5 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#09090b"/>
-  <path d="M18 45V16h28v9H29v8h15v9H29v3h-11Z" fill="#b7c6ff"/>
-  <path d="M19 50h26" stroke="#c8ff7a" stroke-width="4" stroke-linecap="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">FitOS app icon</title>
+  <rect width="128" height="128" rx="28" fill="#060705"/>
+  <path d="M0 0h128v128H0z" fill="url(#grid)" opacity=".22"/>
+  <defs>
+    <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">
+      <path d="M16 0H0v16" fill="none" stroke="#f2ece0" stroke-opacity=".16" stroke-width="1"/>
+    </pattern>
+    <linearGradient id="ivory" x1="18" y1="20" x2="84" y2="78" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff9ee"/>
+      <stop offset="1" stop-color="#d9d0c0"/>
+    </linearGradient>
+    <linearGradient id="sage" x1="34" y1="52" x2="76" y2="76" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#b7d9a8"/>
+      <stop offset="1" stop-color="#78a56f"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(10 2)" fill="none" fill-rule="evenodd">
+    <path d="M25 28c0-7.18 5.82-13 13-13h55c2.76 0 5 2.24 5 5v2c0 7.18-5.82 13-13 13H46v14h35c2.76 0 5 2.24 5 5v1c0 6.63-5.37 12-12 12H46v28H25V28Z" fill="url(#ivory)"/>
+    <path d="M46 49h40v4c0 7.73-6.27 14-14 14H46V49Z" fill="url(#sage)"/>
+    <circle cx="84" cy="28" r="6" fill="#7c776e"/>
+    <circle cx="112" cy="28" r="6" fill="#7c776e"/>
+    <circle cx="84" cy="56" r="6" fill="#7c776e"/>
+    <circle cx="112" cy="56" r="6" fill="#7c776e"/>
+    <circle cx="84" cy="84" r="6" fill="#86c17d"/>
+    <circle cx="56" cy="84" r="6" fill="#7c776e"/>
+    <circle cx="28" cy="84" r="6" fill="#7c776e"/>
+    <circle cx="56" cy="112" r="6" fill="#7c776e"/>
+    <circle cx="28" cy="112" r="6" fill="#7c776e"/>
+    <circle cx="112" cy="112" r="10" stroke="#c89650" stroke-width="5"/>
+  </g>
 </svg>

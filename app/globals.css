@@ -1,19 +1,19 @@
 :root {
-  --bg: #09090b;
-  --surface: #131315;
-  --surface-low: #18181b;
-  --surface-mid: #1f1f23;
-  --surface-high: #2a2a2e;
-  --text: #e8e7ea;
-  --muted: #a8a9b6;
-  --muted-2: #737684;
-  --line: rgba(255, 255, 255, 0.1);
-  --line-strong: rgba(255, 255, 255, 0.18);
-  --primary: #b4c5ff;
-  --secondary: #4edea3;
-  --tertiary: #ffb95f;
-  --danger: #ff8b83;
-  --primary-ink: #071638;
+  --bg: #060705;
+  --surface: #11120f;
+  --surface-low: #151712;
+  --surface-mid: #1b1d18;
+  --surface-high: #24261f;
+  --text: #f2ece0;
+  --muted: #a49b90;
+  --muted-2: #6f6a62;
+  --line: rgba(242, 236, 224, 0.11);
+  --line-strong: rgba(242, 236, 224, 0.2);
+  --primary: #f2ece0;
+  --secondary: #9ecf96;
+  --tertiary: #c89650;
+  --danger: #cc7a68;
+  --primary-ink: #060705;
   --radius: 8px;
 }
 
@@ -44,7 +44,7 @@
 }
 
 .marketing-page * {
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 .marketing-noise {
@@ -89,16 +89,33 @@
   color: var(--landing-muted);
   font-size: 13px;
   font-weight: 500;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   transition: color 140ms ease, background 140ms ease;
 }
 
 .marketing-brand {
+  gap: 9px;
   color: var(--landing-ink);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -0.03em;
-  padding: 0;
+  padding: 0 6px 0 0;
+}
+
+.marketing-brand img {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+
+.marketing-brand span {
+  color: var(--landing-ink);
+  font-size: 18px;
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.marketing-brand em {
+  color: #8fbd83;
+  font-style: normal;
 }
 
 .marketing-nav > div {
@@ -186,7 +203,7 @@
   font-size: 80px;
   font-weight: 700;
   line-height: 0.94;
-  letter-spacing: -0.04em;
+  letter-spacing: 0;
 }
 
 .hero-copy h1 em {
@@ -202,7 +219,7 @@
   color: var(--landing-muted);
   font-size: 17px;
   line-height: 1.65;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 .marketing-actions {
@@ -222,7 +239,7 @@
   padding: 0 22px;
   font-size: 14px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
 }
 
@@ -406,7 +423,7 @@
   font-size: 36px;
   font-weight: 650;
   line-height: 1.04;
-  letter-spacing: -0.025em;
+  letter-spacing: 0;
 }
 
 .lab-metric {
@@ -422,7 +439,7 @@
   font-size: 46px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
 }
 
 .lab-metric span {
@@ -466,7 +483,7 @@
   color: var(--landing-ink);
   font-size: 15px;
   line-height: 1.58;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 .lab-stream {
@@ -505,7 +522,7 @@
   color: var(--landing-muted);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
   transition: border-color 200ms ease, background 200ms ease, color 200ms ease;
 }
 
@@ -550,7 +567,7 @@
   font-size: 40px;
   font-weight: 600;
   line-height: 1.1;
-  letter-spacing: -0.03em;
+  letter-spacing: 0;
 }
 
 .operating-strip > p em {
@@ -559,37 +576,77 @@
 }
 
 .data-rail {
-  display: flex;
-  gap: 8px;
+  position: relative;
+  display: block;
   overflow: hidden;
-  padding: 14px 0;
-  mask-image: linear-gradient(90deg, transparent, black 8%, black 92%, transparent);
+  width: 100vw;
+  margin-left: calc((100vw - min(1160px, calc(100vw - 52px))) / -2);
+  padding: 36px 0 42px;
+  mask-image: linear-gradient(90deg, transparent, black 10%, black 90%, transparent);
 }
 
-.logo-pill {
+.logo-track {
+  --logo-gap: 96px;
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: var(--logo-gap);
+  animation: data-drift 30s linear infinite;
+  will-change: transform;
+}
+
+.data-rail:hover .logo-track {
+  animation-play-state: paused;
+}
+
+.logo-mark {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  border: 1px solid var(--landing-line);
-  border-radius: 8px;
-  padding: 9px 14px;
-  background: rgba(242, 236, 224, 0.04);
-  animation: data-drift 32s linear infinite;
-  transition: border-color 200ms ease, background 200ms ease;
+  justify-content: center;
+  gap: 18px;
+  min-width: max-content;
+  opacity: 0.58;
+  transition: opacity 180ms ease, transform 180ms ease;
 }
 
-.logo-pill svg {
+.logo-mark:hover {
+  opacity: 0.92;
+  transform: translateY(-2px);
+}
+
+.logo-mark img {
   flex: 0 0 auto;
-  opacity: 0.9;
+  width: auto;
+  object-fit: contain;
 }
 
-.logo-pill b {
-  color: var(--landing-muted);
+.logo-mark-wordmark img {
+  max-width: 260px;
+  max-height: 58px;
+  filter: brightness(0) invert(1);
+}
+
+.logo-mark-icon-label img {
+  width: 58px;
+  height: 58px;
+  filter: brightness(0) invert(1);
+}
+
+.logo-mark-app-icon img {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  filter: none;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+}
+
+.logo-mark b {
+  color: rgba(242, 236, 224, 0.72);
   font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-size: 40px;
+  font-weight: 640;
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
@@ -605,7 +662,7 @@
   font-size: 56px;
   font-weight: 650;
   line-height: 1.0;
-  letter-spacing: -0.035em;
+  letter-spacing: 0;
 }
 
 .module-story-grid {
@@ -666,7 +723,7 @@
   font-size: 22px;
   font-weight: 600;
   line-height: 1.12;
-  letter-spacing: -0.02em;
+  letter-spacing: 0;
 }
 
 .module-story-grid p {
@@ -690,7 +747,7 @@
   color: var(--landing-muted);
   font-size: 16px;
   line-height: 1.65;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 .setup-runway h2 {
@@ -743,7 +800,7 @@
   color: var(--landing-ink);
   font-size: 14px;
   font-weight: 500;
-  letter-spacing: -0.01em;
+  letter-spacing: 0;
 }
 
 /* ── Final CTA ── */
@@ -815,7 +872,7 @@
 
 @keyframes data-drift {
   to {
-    transform: translateX(-50%);
+    transform: translate3d(calc(-33.333% - (var(--logo-gap) / 3)), 0, 0);
   }
 }
 
@@ -1032,28 +1089,17 @@ button.warning,
 }
 
 .brand-lockup {
-  display: block;
-  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0 0;
 }
 
-.brand-lockup b {
+.brand-lockup img {
   display: block;
-  color: var(--primary);
-  font-size: 46px;
-  line-height: 1;
-  font-weight: 800;
-  letter-spacing: 0;
-}
-
-.brand-lockup small {
-  display: block;
-  margin-top: 10px;
-  color: var(--muted);
-  font-family: "JetBrains Mono", ui-monospace, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: uppercase;
+  width: 150px;
+  max-width: 82%;
+  height: auto;
 }
 
 .side-nav,
@@ -1806,6 +1852,20 @@ label {
   font-family: "JetBrains Mono", ui-monospace, monospace;
 }
 
+.target-prescription {
+  display: grid;
+  gap: 5px;
+  justify-items: end;
+  min-width: 120px;
+}
+
+.target-prescription b,
+.target-prescription small {
+  display: block;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
 .target-prescription small {
   color: var(--muted);
 }
@@ -2471,13 +2531,13 @@ label {
 
 .settings-row-main > .material-symbols-outlined,
 .choice-tile > .material-symbols-outlined {
-  width: 42px;
-  height: 42px;
+  width: 56px;
+  height: 56px;
   flex: 0 0 auto;
   display: grid;
   place-items: center;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 12px;
   color: var(--primary);
   background: rgba(255, 255, 255, 0.04);
 }
@@ -2541,6 +2601,15 @@ label {
   font-size: 11px;
   font-weight: 800;
   text-transform: uppercase;
+}
+
+.waitlist-row {
+  align-items: start;
+}
+
+.waitlist-note {
+  grid-column: 1 / -1;
+  line-height: 1.5;
 }
 
 .onboarding-shell {
@@ -2638,9 +2707,10 @@ label {
 .integration-logo,
 .integration-icon,
 .pipeline-card .material-symbols-outlined {
-  width: 42px;
-  height: 42px;
-  border-radius: 8px;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   background: var(--bg);
@@ -2655,9 +2725,23 @@ label {
 
 .integration-logo img {
   display: block;
-  width: calc(100% - 6px);
-  height: calc(100% - 6px);
+  width: calc(100% - 10px);
+  height: calc(100% - 10px);
   object-fit: contain;
+}
+
+.integration-logo-mark {
+  background: #050505;
+}
+
+.integration-logo-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.integration-logo-invert img {
+  filter: brightness(0) invert(1);
 }
 
 @keyframes spin {
@@ -2764,7 +2848,12 @@ code {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: var(--bg);
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 34%, rgba(158, 207, 150, 0.075), transparent 62%),
+    linear-gradient(90deg, rgba(242, 236, 224, 0.026) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(242, 236, 224, 0.02) 1px, transparent 1px),
+    var(--bg);
+  background-size: auto, 72px 72px, 72px 72px, auto;
 }
 
 .login-orb {
@@ -2774,13 +2863,29 @@ code {
 .login-card {
   width: min(420px, 100%);
   padding: 30px;
+  background: rgba(17, 18, 15, 0.86);
+  border-color: rgba(242, 236, 224, 0.16);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.32);
 }
 
 .login-card h1 {
-  margin: 4px 0 8px;
+  margin: 0;
   color: var(--primary);
   font-size: 46px;
   letter-spacing: 0;
+}
+
+.login-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.login-brand-lockup img {
+  display: block;
+  width: 54px;
+  height: 54px;
 }
 
 .login-card p {
@@ -2790,7 +2895,16 @@ code {
 
 .google-button {
   width: 100%;
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
+  gap: 10px;
+}
+
+.google-button img {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
 }
 
 .auth-divider {
@@ -2867,11 +2981,14 @@ code {
   }
 
   .mobile-brand {
-    color: var(--primary);
-    font-family: Geist, sans-serif;
-    font-size: 24px;
-    font-weight: 800;
-    text-transform: none;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .mobile-brand img {
+    display: block;
+    width: 78px;
+    height: auto;
   }
 
   .main-surface {
@@ -3024,6 +3141,10 @@ code {
   .target-prescription,
   .target-load {
     text-align: left;
+  }
+
+  .target-prescription {
+    justify-items: start;
   }
 
   .section-title,

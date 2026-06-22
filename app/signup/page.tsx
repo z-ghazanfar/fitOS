@@ -38,10 +38,40 @@ async function signup(formData: FormData) {
   redirect(next);
 }
 
+async function joinWaitlist(formData: FormData) {
+  "use server";
+
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const displayName = String(formData.get("displayName") ?? "").trim();
+  const note = String(formData.get("note") ?? "").trim();
+
+  if (!email || !email.includes("@")) {
+    redirect("/signup?error=waitlist_invalid");
+  }
+
+  await prisma.waitlistEntry.upsert({
+    where: { email },
+    create: {
+      email,
+      displayName: displayName || null,
+      note: note || null,
+      source: "signup",
+    },
+    update: {
+      displayName: displayName || null,
+      note: note || null,
+      status: "requested",
+      source: "signup",
+    },
+  });
+
+  redirect(`/signup?${new URLSearchParams({ notice: "waitlist" }).toString()}`);
+}
+
 export default async function SignupPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string }>;
+  searchParams: Promise<{ error?: string; next?: string; notice?: string }>;
 }) {
   const params = await searchParams;
   const next = safeRedirectPath(params.next, "/");
@@ -57,17 +87,19 @@ export default async function SignupPage({
       ? "An account already exists for that email."
       : params.error === "invalid"
         ? "Use a valid email and a password with at least 10 characters."
+        : params.error === "waitlist_invalid"
+          ? "Enter a valid email to join the waitlist."
         : null;
 
   return (
     <main className="login-wrap">
-      <form action={signup} className="login-card">
+      <section className="login-card">
         <p className="eyebrow">FitOS account</p>
-        <h1>Create account</h1>
+        <h1>{allowPublicSignups ? "Create account" : "Join the waitlist"}</h1>
         {allowPublicSignups ? (
           <>
             <p>Create a FitOS account with email and password.</p>
-            <div className="form-stack">
+            <form action={signup} className="form-stack">
               <label>
                 Display name
                 <input name="displayName" autoComplete="name" />
@@ -86,17 +118,42 @@ export default async function SignupPage({
               <a className="auth-link" href={loginHref}>
                 Sign in instead
               </a>
-            </div>
+            </form>
           </>
         ) : (
-          <div className="form-stack">
-            <p>FitOS is invite-only right now. Ask the owner to create your account, then sign in here or with Google.</p>
+          <form action={joinWaitlist} className="form-stack">
+            <p>
+              FitOS is invite-only while the private beta is being prepared. Request access and you’ll be added to the owner’s waitlist.
+            </p>
+            <label>
+              Name
+              <input name="displayName" autoComplete="name" placeholder="Your name" />
+            </label>
+            <label>
+              Email
+              <input name="email" type="email" autoComplete="email" required placeholder="you@example.com" />
+            </label>
+            <label>
+              What do you want FitOS for?
+              <textarea
+                name="note"
+                rows={3}
+                placeholder="Nutrition logging, training progress, wearable coaching, or something else..."
+              />
+            </label>
+            {params.notice === "waitlist" ? (
+              <div className="toast success" role="status">
+                You’re on the FitOS waitlist. We’ll reach out when your invite is ready.
+              </div>
+            ) : null}
+            {errorMessage ? <div className="error">{errorMessage}</div> : null}
+            <button type="submit">Request beta access</button>
             <a className="button secondary" href={loginHref}>
               Back to sign in
             </a>
-          </div>
+          </form>
         )}
-      </form>
+      </section>
     </main>
   );
 }

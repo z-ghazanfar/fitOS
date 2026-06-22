@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { CoachPrimaryGoal, IntegrationProvider } from "@prisma/client";
+import { CoachPrimaryGoal, IntegrationProvider, Prisma } from "@prisma/client";
 import { getCoachProfileWithRevisions } from "@/lib/ai/coach-profile";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { oauthScopes } from "@/lib/auth/oauth";
@@ -402,6 +402,19 @@ function parseSecretFlash(raw?: string) {
   }
 }
 
+async function getWaitlistEntriesForOwner(isOwner: boolean) {
+  if (!isOwner) return [];
+
+  try {
+    return await prisma.waitlistEntry.findMany({ orderBy: { createdAt: "desc" }, take: 25 });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021") {
+      return [];
+    }
+    throw error;
+  }
+}
+
 export default async function SettingsPage({
   searchParams,
 }: {
@@ -414,7 +427,7 @@ export default async function SettingsPage({
   const isOwner = user.role === "owner";
   const cookieStore = await cookies();
   const secretFlash = parseSecretFlash(cookieStore.get("fitos_settings_secret_flash")?.value);
-  const [integrations, syncStates, coachProfileResult, oauthClients, shortcutTokens, users] = await Promise.all([
+  const [integrations, syncStates, coachProfileResult, oauthClients, shortcutTokens, users, waitlistEntries] = await Promise.all([
     prisma.integrationToken.findMany({ where: { userId: user.id } }),
     prisma.syncState.findMany({ where: { userId: user.id } }),
     getCoachProfileWithRevisions(user.id),
@@ -425,6 +438,7 @@ export default async function SettingsPage({
     isOwner
       ? prisma.user.findMany({ orderBy: { createdAt: "asc" } })
       : Promise.resolve([]),
+    getWaitlistEntriesForOwner(isOwner),
   ]);
   const connected = new Set(integrations.map((integration) => integration.provider));
   const syncByProvider = new Map(syncStates.map((state) => [state.provider, state]));
@@ -502,8 +516,8 @@ export default async function SettingsPage({
             {usesHevy ? (
               <article className="settings-row">
                 <div className="settings-row-main">
-                  <span className="integration-logo" aria-hidden="true">
-                    <img src="/logos/hevy.svg" alt="" />
+                  <span className="integration-logo integration-logo-mark integration-logo-invert" aria-hidden="true">
+                    <img src="/logos/hevy-dark.png" alt="" />
                   </span>
                   <div>
                     <strong>Hevy Pro API sync</strong>
@@ -533,8 +547,8 @@ export default async function SettingsPage({
             {usesWhoop ? (
               <article className="settings-row">
                 <div className="settings-row-main">
-                  <span className="integration-logo" aria-hidden="true">
-                    <img src="/logos/whoop.svg" alt="" />
+                  <span className="integration-logo integration-logo-mark" aria-hidden="true">
+                    <img src="/logos/whoop-mark.png" alt="" />
                   </span>
                   <div>
                     <strong>WHOOP</strong>
@@ -793,6 +807,23 @@ export default async function SettingsPage({
                     ) : null}
                   </div>
                 ))}
+              </div>
+            </Panel>
+
+            <Panel title="Beta Waitlist" className="span-5 settings-panel" meta={<StatusPill>{waitlistEntries.length} requests</StatusPill>}>
+              <p className="muted">People who requested access from the invite-only signup page.</p>
+              <div className="table-list">
+                {waitlistEntries.map((entry) => (
+                  <div className="compact-row waitlist-row" key={entry.id}>
+                    <span>
+                      {entry.displayName || entry.email}
+                      <small className="muted"> {entry.email}</small>
+                    </span>
+                    <b className="secondary-text">{entry.status}</b>
+                    {entry.note ? <small className="muted waitlist-note">{entry.note}</small> : null}
+                  </div>
+                ))}
+                {!waitlistEntries.length ? <p className="muted">No waitlist requests yet.</p> : null}
               </div>
             </Panel>
 

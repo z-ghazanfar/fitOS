@@ -14,46 +14,46 @@ const modules = [
   {
     id: "fuel",
     eyebrow: "Nutrition",
-    title: "Food logging that becomes coachable data.",
+    title: "Know exactly what your food is doing for you.",
     metric: "147g",
     metricLabel: "avg protein",
     accent: "var(--landing-green)",
-    copy: "Estimate meals in chat, confirm the daily total, and let FitOS compare calories, protein, bodyweight, and training together.",
-    coach: "Protein is 31g under target, but weight is stable and recovery is green. Add a lean meal before bed — no calorie panic needed.",
+    copy: "Log meals by describing them in plain language. FitOS tracks your calories, protein, and trends — then tells you whether your food is actually supporting your training or quietly working against it.",
+    coach: "Protein is 31g under target, but your weight's stable and recovery is green. Add a lean meal before bed — no need to panic on calories.",
     stream: ["2,724 kcal avg", "27/30 logged", "protein ↑", "goal −4%"],
   },
   {
     id: "lift",
     eyebrow: "Training",
-    title: "Progression calls from your actual sets.",
+    title: "Know what to lift before you walk in the gym.",
     metric: "135 lb",
     metricLabel: "next target",
     accent: "var(--landing-blue)",
-    copy: "Sync Hevy when available, or start with nutrition-only. FitOS turns frequency, load, reps, and exposure into clear next-session targets.",
-    coach: "Hold lat pulldown at 135 lb and push the top set into 10–12 reps. Trend is positive — no deload signal yet.",
+    copy: "Track your workouts and get clear progression targets for every session. FitOS analyzes your volume, frequency, and load to tell you exactly when to push harder — and when to hold.",
+    coach: "Hold lat pulldown at 135 lb and push your top set into 10–12 reps. Trend is positive — no deload signal yet.",
     stream: ["Pull 1 ready", "5 targets", "volume +8%", "no gaps"],
   },
   {
     id: "recover",
     eyebrow: "Recovery",
-    title: "Wearable context without wearable lock-in.",
+    title: "Finally understand what your recovery score means.",
     metric: "81%",
-    metricLabel: "recovery",
+    metricLabel: "recovery score",
     accent: "var(--landing-bronze)",
-    copy: "WHOOP, Apple Health, future Oura/Garmin paths, or no wearable at all. The UI adapts to whatever setup each person actually uses.",
-    coach: "Recovery is high with manageable strain. Good day to push the first compound movement — keep accessories honest.",
-    stream: ["HRV 155ms", "strain 11.0", "sleep 73%", "197.0 lb"],
+    copy: "Connect WHOOP, Apple Health, Oura, or Garmin — or skip the wearable entirely. FitOS reads your recovery data and translates it into a training recommendation you can actually use.",
+    coach: "Recovery is high with manageable strain. Today's a green light for your first compound — keep accessories honest and call it there.",
+    stream: ["HRV 155ms", "strain 11.0", "sleep 73%", "ready to train"],
   },
   {
     id: "coach",
-    eyebrow: "GPT OAuth",
-    title: "One shared coach, private per-user data.",
-    metric: "OAuth",
-    metricLabel: "user-isolated",
+    eyebrow: "Daily coach",
+    title: "Ask anything. Get answers from your own numbers.",
+    metric: "Ask",
+    metricLabel: "your AI coach",
     accent: "var(--landing-red)",
-    copy: "The shared Custom GPT signs each invited user into FitOS, then resolves every action to the correct account and enabled modules.",
-    coach: "I can answer from your nutrition and coach profile. Training and recovery modules stay quiet until you connect those sources.",
-    stream: ["nutrition:read", "coach:read", "sync:run", "no static keys"],
+    copy: "FitOS knows your nutrition, training history, and recovery — so when you ask 'should I train today?' or 'am I eating enough?', you get a real answer based on your actual data, not a generic template.",
+    coach: "Recovery's strong and yesterday's session was moderate. You're ready to train — lead with your heavy compound, keep the session under 60 minutes.",
+    stream: ["ready to train", "PR window open", "energy high", "sleep 73%"],
   },
 ] as const;
 
@@ -156,9 +156,9 @@ export function LandingExperience() {
       <nav className="marketing-nav" aria-label="FitOS landing navigation">
         <Link href="/" className="marketing-brand">FitOS</Link>
         <div>
-          <a href="#system">System</a>
-          <a href="#modules">Modules</a>
-          <a href="#setup">Setup</a>
+          <a href="#system">How it works</a>
+          <a href="#modules">Features</a>
+          <a href="#setup">Get started</a>
         </div>
         <Link href="/login" className="marketing-login">Sign in</Link>
       </nav>
@@ -167,15 +167,15 @@ export function LandingExperience() {
         <div className="hero-copy">
           <div className="marketing-badge" aria-hidden="true">
             <span className="marketing-badge-dot" />
-            <span>Private coaching intelligence</span>
+            <span>AI fitness coaching</span>
           </div>
-          <h1>Make the next fitness decision <em>obvious.</em></h1>
+          <h1>Stop guessing. Start knowing <em>exactly</em> what to do next.</h1>
           <p>
-            FitOS connects nutrition, lifting, recovery, and a shared GPT into one coaching layer.
-            Each person only sees the modules and data sources they actually use.
+            FitOS is an AI coach that reads your nutrition, training, and recovery data
+            — then tells you the one move that actually matters today. Not a generic plan. Your plan.
           </p>
           <div className="marketing-actions">
-            <Link href="/signup" className="marketing-cta">Start your next phase</Link>
+            <Link href="/signup" className="marketing-cta">Get my AI coach</Link>
             <Link href="/login" className="marketing-secondary">Open my FitOS</Link>
           </div>
         </div>
@@ -242,7 +242,7 @@ export function LandingExperience() {
       <div className="marketing-divider" aria-hidden="true" />
 
       <section id="system" className="marketing-section operating-strip">
-        <p>FitOS is not another tracker. It is the layer that turns trackers into <em>decisions.</em></p>
+        <p>Your data is already telling you what to do. FitOS is the AI that <em>translates it.</em></p>
         <div className="data-rail" aria-hidden="true">
           {[...brandLogos, ...brandLogos, ...brandLogos, ...brandLogos].map((logo, index) => (
             <span key={`${logo.name}-${index}`} className="logo-pill" style={{ "--logo-color": logo.color } as CSSProperties}>
@@ -257,8 +257,8 @@ export function LandingExperience() {
 
       <section id="modules" className="marketing-section module-story">
         <div className="section-copy">
-          <p className="marketing-kicker">Adaptive modules</p>
-          <h2>Invite friends without forcing them into your exact stack.</h2>
+          <p className="marketing-kicker">What FitOS coaches you on</p>
+          <h2>Coaching that fits your actual setup, not a template.</h2>
         </div>
         <div className="module-story-grid">
           {modules.map((module, index) => (
@@ -280,15 +280,15 @@ export function LandingExperience() {
 
       <section id="setup" className="marketing-section setup-runway">
         <div>
-          <p className="marketing-kicker">Onboarding path</p>
-          <h2>Nutrition-only today. Full performance stack when you are ready.</h2>
+          <p className="marketing-kicker">Getting started</p>
+          <h2>Start simple. Build your stack as you go.</h2>
           <p>
-            FitOS starts with food logging and coaching, then adds Hevy, WHOOP, Apple Health, Oura, or Garmin as your setup evolves. No forced migrations.
+            FitOS works with whatever you already track. Start with food logging today — add workout tracking or connect your wearable when you're ready. No all-or-nothing setup required.
           </p>
-          <Link href="/signup" className="marketing-cta">Build my FitOS</Link>
+          <Link href="/signup" className="marketing-cta">Start for free</Link>
         </div>
         <div className="runway-steps">
-          {["Choose modules", "Connect sources", "Authorize GPT", "Ask better questions"].map((step, index) => (
+          {["Log your first meal", "Track your workouts", "Connect your wearable", "Ask your AI coach"].map((step, index) => (
             <div key={step}>
               <b>{String(index + 1).padStart(2, "0")}</b>
               <span>{step}</span>
@@ -298,9 +298,9 @@ export function LandingExperience() {
       </section>
 
       <section className="marketing-final">
-        <p className="marketing-kicker">For serious lifters and practical coaching</p>
-        <h2>Bring the data you already have. Leave with the move you should make next.</h2>
-        <Link href="/signup" className="marketing-cta">Start your next phase</Link>
+        <p className="marketing-kicker">For athletes who want real answers</p>
+        <h2>Your next move is already in your data. FitOS finds it.</h2>
+        <Link href="/signup" className="marketing-cta">Get my AI coach</Link>
       </section>
     </main>
   );

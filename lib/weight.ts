@@ -47,11 +47,10 @@ export function dailyWeightPoints(weights: BodyWeightLike[]) {
       samples: (current?.samples ?? 0) + 1,
     };
 
-    if (
-      !current ||
-      weight.measuredAt > current.measuredAt ||
-      (weight.measuredAt.getTime() === current.measuredAt.getTime() && sourcePriority(weight.source) > sourcePriority(current.source))
-    ) {
+    const priority = sourcePriority(weight.source);
+    const currentPriority = current ? sourcePriority(current.source) : -1;
+
+    if (!current || priority > currentPriority || (priority === currentPriority && weight.measuredAt > current.measuredAt)) {
       byDate.set(date, next);
     } else {
       current.samples += 1;

@@ -2,8 +2,13 @@ import { requireUser } from "@/lib/auth/session";
 import { getOnboardingSetupStatus, onboardingSelectionsFromModules } from "@/lib/onboarding";
 import { OnboardingExperience } from "@/app/components/onboarding/onboarding-experience";
 
-export default async function OnboardingPage() {
+export default async function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ phase?: string }>;
+}) {
   const user = await requireUser();
+  const params = await searchParams;
   const [status] = await Promise.all([getOnboardingSetupStatus(user.id)]);
   const selections = onboardingSelectionsFromModules(user.enabledModules);
 
@@ -14,6 +19,7 @@ export default async function OnboardingPage() {
       userName={user.displayName || user.email}
       userUnitSystem={user.unitSystem}
       userTimezone={user.timezone}
+      startInSetup={params.phase === "setup"}
     />
   );
 }

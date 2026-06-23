@@ -19,35 +19,42 @@ type Selections = {
 
 type Phase = "questions" | "loading" | "setup";
 
-const useCaseOptions: Array<{
+type CapabilityOption = {
   value: OnboardingUseCase;
   title: string;
   eyebrow: string;
   detail: string;
-}> = [
+  activeDetail: string;
+};
+
+const useCaseOptions: CapabilityOption[] = [
   {
     value: "nutrition",
     title: "Nutrition logging",
-    eyebrow: "Fuel",
-    detail: "Daily calories, protein, carbs, and fat from GPT-guided logging.",
-  },
-  {
-    value: "training",
-    title: "Training progression",
-    eyebrow: "Lift",
-    detail: "Progression targets, workout history, and movement-level signals.",
-  },
-  {
-    value: "recovery",
-    title: "Recovery insights",
-    eyebrow: "Recover",
-    detail: "Readiness context from a primary wearable source when available.",
+    eyebrow: "Always available",
+    detail: "Log calories, protein, carbs, and fats through the FitOS Coach conversation.",
+    activeDetail: "Estimate food in ChatGPT, confirm it, and store daily totals in FitOS.",
   },
   {
     value: "coach",
     title: "AI coach",
-    eyebrow: "Ask",
-    detail: "A shared FitOS Coach GPT that can read your data after OAuth sign-in.",
+    eyebrow: "GPT setup",
+    detail: "Use the shared FitOS Coach GPT once you authenticate with FitOS.",
+    activeDetail: "Ask coaching questions with nutrition, training, and recovery context attached.",
+  },
+  {
+    value: "training",
+    title: "Training progression",
+    eyebrow: "Workout data required",
+    detail: "Needs Hevy Pro API sync or manual workout entry to generate progression targets.",
+    activeDetail: "Track workout history, movement exposure, and next-session progression targets.",
+  },
+  {
+    value: "recovery",
+    title: "Recovery insights",
+    eyebrow: "Wearable required",
+    detail: "Needs a connected wearable to show readiness, sleep, strain, HRV, and fatigue signals.",
+    activeDetail: "Blend wearable recovery context with nutrition and gym performance.",
   },
 ];
 
@@ -56,11 +63,13 @@ const wearableOptions: Array<{
   title: string;
   detail: string;
   status: string;
+  logo?: string;
+  disabled?: boolean;
 }> = [
-  { value: "none", title: "No wearable", detail: "Use FitOS without recovery device data.", status: "Ready" },
-  { value: "whoop", title: "WHOOP", detail: "Recovery, strain, sleep, HRV, and RHR.", status: "OAuth" },
-  { value: "oura", title: "Oura", detail: "Readiness and sleep integration planned.", status: "Planned" },
-  { value: "garmin", title: "Garmin", detail: "Activity and recovery integration planned.", status: "Planned" },
+  { value: "none", title: "No wearable", detail: "Use FitOS without recovery device data for now.", status: "Ready" },
+  { value: "whoop", title: "WHOOP", detail: "Recovery, strain, sleep, HRV, and RHR through OAuth.", status: "Connect now", logo: "/logos/whoop.svg" },
+  { value: "oura", title: "Oura", detail: "Coming soon.", status: "Coming soon", logo: "/logos/oura.svg", disabled: true },
+  { value: "garmin", title: "Garmin", detail: "Coming soon.", status: "Coming soon", logo: "/logos/garmin.svg", disabled: true },
 ];
 
 const trainingOptions: Array<{
@@ -68,10 +77,11 @@ const trainingOptions: Array<{
   title: string;
   detail: string;
   status: string;
+  logo?: string;
 }> = [
-  { value: "hevy", title: "Hevy Pro API", detail: "Automatic workout sync with a Hevy Pro API key.", status: "API key" },
-  { value: "manual", title: "Manually entering your data", detail: "Use FitOS with manual workout context and future manual logging.", status: "Manual" },
-  { value: "none", title: "No workout tracking", detail: "Keep FitOS focused on nutrition, recovery, and coaching.", status: "Skip" },
+  { value: "hevy", title: "Hevy Pro API", detail: "Best for automatic workout sync. Requires Hevy Pro.", status: "Automatic", logo: "/logos/hevy.svg" },
+  { value: "manual", title: "Manually entering your data", detail: "Use FitOS progression without Hevy Pro by entering workout data yourself.", status: "Manual" },
+  { value: "none", title: "No workout data", detail: "Keep FitOS focused on nutrition and AI coaching without training progression.", status: "Skip" },
 ];
 
 function useBrowserTimezone(fallback: string) {
@@ -93,58 +103,114 @@ function isDone(value: boolean) {
   return value ? "complete" : "pending";
 }
 
+function supportedInitialWearable(value: OnboardingWearableSource): OnboardingWearableSource {
+  return value === "whoop" ? "whoop" : "none";
+}
+
+function capabilityBlocker(value: OnboardingUseCase, wearableSource: OnboardingWearableSource, trainingSource: OnboardingTrainingSource) {
+  if (value === "recovery" && wearableSource !== "whoop") {
+    return "Recovery insights need a connected wearable. WHOOP works now; Oura and Garmin are coming soon.";
+  }
+  if (value === "training" && trainingSource === "none") {
+    return "Training progression needs workout data from Hevy Pro or manual entry.";
+  }
+  return "";
+}
+
+function clampUseCases(
+  values: OnboardingUseCase[],
+  wearableSource: OnboardingWearableSource,
+  trainingSource: OnboardingTrainingSource,
+) {
+  const next = values.filter((value) => !capabilityBlocker(value, wearableSource, trainingSource));
+  if (!next.includes("nutrition")) next.unshift("nutrition");
+  if (!next.includes("coach")) next.splice(Math.min(1, next.length), 0, "coach");
+  return Array.from(new Set(next));
+}
+
+function stepCopy(step: number) {
+  if (step === 0) {
+    return {
+      eyebrow: "Step 1 of 4",
+      title: "What wearable do you use?",
+      body: "Choose the recovery source you actually use. FitOS only shows recovery insights when a supported device is connected.",
+    };
+  }
+  if (step === 1) {
+    return {
+      eyebrow: "Step 2 of 4",
+      title: "How will your workouts get into FitOS?",
+      body: "Hevy Pro gives automatic sync. If you do not have Hevy Pro, manual entry still lets you use training progression.",
+    };
+  }
+  if (step === 2) {
+    return {
+      eyebrow: "Step 3 of 4",
+      title: "Choose what FitOS should coach.",
+      body: "The available surfaces are based on your setup. Anything unavailable is disabled with the reason shown.",
+    };
+  }
+  return {
+    eyebrow: "Step 4 of 4",
+    title: "FitOS will build this for you.",
+    body: "Review the coaching surfaces and the connections FitOS needs before your workspace is created.",
+  };
+}
+
 export function OnboardingExperience({
   initialSelections,
   initialStatus,
-  userName,
   userUnitSystem,
   userTimezone,
+  startInSetup = false,
 }: {
   initialSelections: Selections;
   initialStatus: SetupStatus;
   userName: string;
   userUnitSystem: string;
   userTimezone: string;
+  startInSetup?: boolean;
 }) {
-  const [phase, setPhase] = useState<Phase>("questions");
-  const [step, setStep] = useState(0);
-  const [useCases, setUseCases] = useState<OnboardingUseCase[]>(initialSelections.useCases);
-  const [wearableSource, setWearableSource] = useState<OnboardingWearableSource>(initialSelections.wearableSource);
+  const initialWearable = supportedInitialWearable(initialSelections.wearableSource);
+  const [phase, setPhase] = useState<Phase>(startInSetup ? "setup" : "questions");
+  const [step, setStep] = useState(startInSetup ? 3 : 0);
+  const [wearableSource, setWearableSource] = useState<OnboardingWearableSource>(initialWearable);
   const [trainingSource, setTrainingSource] = useState<OnboardingTrainingSource>(initialSelections.trainingSource);
+  const [useCases, setUseCases] = useState<OnboardingUseCase[]>(() =>
+    clampUseCases(initialSelections.useCases, initialWearable, initialSelections.trainingSource),
+  );
   const [status, setStatus] = useState<SetupStatus>(initialStatus);
   const [hevyKey, setHevyKey] = useState("");
   const [hevyError, setHevyError] = useState("");
   const [completeError, setCompleteError] = useState("");
-  const [plannedAcknowledged, setPlannedAcknowledged] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const timezone = useBrowserTimezone(userTimezone);
 
-  const steps = ["Focus", "Source", "Training", "Review"];
-  const progress = phase === "setup" ? 100 : phase === "loading" ? 86 : ((step + 1) / (steps.length + 1)) * 100;
-  const selectedUseCaseLabels = useCaseOptions.filter((option) => useCases.includes(option.value)).map((option) => option.title);
+  const steps = ["Source", "Workout data", "Capabilities", "Review"];
+  const progressPercent = phase === "setup" ? 100 : phase === "loading" ? 90 : Math.round((step / steps.length) * 100);
   const selectedWearable = wearableOptions.find((option) => option.value === wearableSource) ?? wearableOptions[0];
   const selectedTraining = trainingOptions.find((option) => option.value === trainingSource) ?? trainingOptions[2];
   const needsWhoop = wearableSource === "whoop";
-  const needsPlannedAck = wearableSource === "oura" || wearableSource === "garmin";
   const needsHevy = trainingSource === "hevy";
   const needsGpt = useCases.includes("coach");
+  const copy = stepCopy(step);
 
   const setupTasks = useMemo(() => {
-    const tasks: Array<{ key: string; title: string; detail: string; state: "complete" | "pending" | "planned" }> = [];
+    const tasks: Array<{
+      key: string;
+      title: string;
+      detail: string;
+      state: "complete" | "pending";
+      logo: string;
+      logoClass?: string;
+    }> = [];
     if (needsWhoop) {
       tasks.push({
         key: "whoop",
         title: "Connect WHOOP",
         detail: "Authorize FitOS to read recovery, sleep, strain, HRV, and RHR.",
         state: isDone(status.whoopConnected) as "complete" | "pending",
-      });
-    }
-    if (needsPlannedAck) {
-      tasks.push({
-        key: "planned-wearable",
-        title: `${selectedWearable.title} integration is planned`,
-        detail: "FitOS will remember this choice and prompt you when the OAuth integration ships.",
-        state: plannedAcknowledged ? "complete" : "planned",
+        logo: "/logos/whoop-mark.png",
       });
     }
     if (needsHevy) {
@@ -153,6 +219,7 @@ export function OnboardingExperience({
         title: "Connect Hevy Pro",
         detail: "Paste your Hevy Pro API key so FitOS can sync workouts automatically.",
         state: isDone(status.hevyConnected) as "complete" | "pending",
+        logo: "/logos/hevy.svg",
       });
     }
     if (needsGpt) {
@@ -161,16 +228,31 @@ export function OnboardingExperience({
         title: "Activate FitOS Coach",
         detail: "Open the shared GPT, sign into FitOS, then pin it in ChatGPT for quick access.",
         state: isDone(status.gptConnected) as "complete" | "pending",
+        logo: "/logos/chatgpt.svg",
       });
     }
     return tasks;
-  }, [needsWhoop, needsPlannedAck, selectedWearable.title, plannedAcknowledged, needsHevy, status.hevyConnected, needsGpt, status.gptConnected, status.whoopConnected]);
+  }, [needsWhoop, needsHevy, status.hevyConnected, needsGpt, status.gptConnected, status.whoopConnected]);
 
   const blockingComplete =
     (!needsWhoop || status.whoopConnected) &&
     (!needsHevy || status.hevyConnected) &&
-    (!needsGpt || status.gptConnected) &&
-    (!needsPlannedAck || plannedAcknowledged);
+    (!needsGpt || status.gptConnected);
+
+  const capabilityPlan = useCaseOptions.map((option) => {
+    const blocker = capabilityBlocker(option.value, wearableSource, trainingSource);
+    return {
+      ...option,
+      blocker,
+      selected: useCases.includes(option.value),
+      enabled: useCases.includes(option.value) && !blocker,
+      available: !blocker,
+    };
+  });
+
+  useEffect(() => {
+    setUseCases((current) => clampUseCases(current, wearableSource, trainingSource));
+  }, [wearableSource, trainingSource]);
 
   useEffect(() => {
     if (phase !== "setup") return;
@@ -192,9 +274,28 @@ export function OnboardingExperience({
   }, [phase]);
 
   function toggleUseCase(value: OnboardingUseCase) {
+    const blocker = capabilityBlocker(value, wearableSource, trainingSource);
+    if (blocker) return;
     setUseCases((current) => {
       const next = current.includes(value) ? current.filter((item) => item !== value) : [...current, value];
       return next.length ? next : current;
+    });
+  }
+
+  function selectWearable(value: OnboardingWearableSource, disabled?: boolean) {
+    if (disabled) return;
+    setWearableSource(value);
+    setUseCases((current) => {
+      const withoutRecovery = current.filter((item) => item !== "recovery");
+      return value === "whoop" ? Array.from(new Set([...withoutRecovery, "recovery"])) : withoutRecovery;
+    });
+  }
+
+  function selectTraining(value: OnboardingTrainingSource) {
+    setTrainingSource(value);
+    setUseCases((current) => {
+      const withoutTraining = current.filter((item) => item !== "training");
+      return value === "none" ? withoutTraining : Array.from(new Set([...withoutTraining, "training"]));
     });
   }
 
@@ -279,10 +380,15 @@ export function OnboardingExperience({
         <div className="onboarding-brand">
           <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
         </div>
-        <div className="onboarding-progress" aria-label={`Onboarding progress ${Math.round(progress)} percent`}>
-          <span style={{ width: `${progress}%` }} />
+        <div className="onboarding-progress-wrap">
+          <div className="onboarding-progress-meta">
+            <span>{phase === "setup" ? "Setup checklist" : steps[Math.min(step, steps.length - 1)]}</span>
+            <strong>{progressPercent}% complete</strong>
+          </div>
+          <div className="onboarding-progress" aria-label={`Onboarding progress ${progressPercent} percent`}>
+            <span style={{ width: `${progressPercent}%` }} />
+          </div>
         </div>
-        <p>{phase === "setup" ? "Setup checklist" : `${steps[Math.min(step, steps.length - 1)]} / ${userName}`}</p>
       </header>
 
       {phase === "loading" ? (
@@ -291,42 +397,38 @@ export function OnboardingExperience({
             <span />
             <span />
             <span />
+            <span />
           </div>
           <p className="eyebrow">Building your workspace</p>
           <h1>Customizing FitOS for your setup.</h1>
-          <p>Choosing your dashboard surfaces, integration tasks, and coach context.</p>
+          <p>Mapping your selected sources to the dashboard, coach, and required connection tasks.</p>
         </section>
       ) : null}
 
       {phase === "questions" ? (
         <section className="onboarding-stage">
           <aside className="onboarding-context">
-            <p className="eyebrow">Step {step + 1} of {steps.length}</p>
-            <h1>
-              {step === 0 ? "What do you want FitOS to coach?" : null}
-              {step === 1 ? "Choose your primary recovery source." : null}
-              {step === 2 ? "How will workout data enter FitOS?" : null}
-              {step === 3 ? "Your FitOS workspace is ready to build." : null}
-            </h1>
-            <p>
-              {step === 0 ? "Pick the surfaces you want to see. FitOS will hide the rest until you change your setup." : null}
-              {step === 1 ? "Choose one primary wearable or health source. Oura and Garmin are recorded now and will unlock when their OAuth integrations ship." : null}
-              {step === 2 ? "Hevy Pro gives automatic workout sync. Manual entry keeps FitOS useful without another subscription." : null}
-              {step === 3 ? "Review the stack. After this, FitOS will walk you through the exact connections required." : null}
-            </p>
+            <p className="eyebrow">{copy.eyebrow}</p>
+            <h1>{copy.title}</h1>
+            <p>{copy.body}</p>
           </aside>
 
           <div className="onboarding-card-deck">
             {step === 0 ? (
-              <div className="onboarding-choice-grid">
-                {useCaseOptions.map((option) => (
+              <div className="onboarding-choice-grid wearable-flow">
+                {wearableOptions.map((option) => (
                   <button
-                    className={cx("onboarding-choice", useCases.includes(option.value) && "selected")}
+                    className={cx("onboarding-choice logo-choice", wearableSource === option.value && "selected", option.disabled && "disabled")}
                     key={option.value}
                     type="button"
-                    onClick={() => toggleUseCase(option.value)}
+                    disabled={option.disabled}
+                    onClick={() => selectWearable(option.value, option.disabled)}
                   >
-                    <small>{option.eyebrow}</small>
+                    <span className="onboarding-select-mark" aria-hidden="true" />
+                    <small>{option.status}</small>
+                    <div className="onboarding-logo-lockup">
+                      {option.logo ? <img src={option.logo} alt="" /> : <span>No device</span>}
+                    </div>
                     <strong>{option.title}</strong>
                     <span>{option.detail}</span>
                   </button>
@@ -335,15 +437,19 @@ export function OnboardingExperience({
             ) : null}
 
             {step === 1 ? (
-              <div className="onboarding-choice-grid wearable-flow">
-                {wearableOptions.map((option) => (
+              <div className="onboarding-choice-grid training-flow">
+                {trainingOptions.map((option) => (
                   <button
-                    className={cx("onboarding-choice", wearableSource === option.value && "selected")}
+                    className={cx("onboarding-choice logo-choice", trainingSource === option.value && "selected")}
                     key={option.value}
                     type="button"
-                    onClick={() => setWearableSource(option.value)}
+                    onClick={() => selectTraining(option.value)}
                   >
+                    <span className="onboarding-select-mark" aria-hidden="true" />
                     <small>{option.status}</small>
+                    <div className="onboarding-logo-lockup">
+                      {option.logo ? <img src={option.logo} alt="" /> : <span>Manual</span>}
+                    </div>
                     <strong>{option.title}</strong>
                     <span>{option.detail}</span>
                   </button>
@@ -352,40 +458,46 @@ export function OnboardingExperience({
             ) : null}
 
             {step === 2 ? (
-              <div className="onboarding-choice-grid training-flow">
-                {trainingOptions.map((option) => (
-                  <button
-                    className={cx("onboarding-choice", trainingSource === option.value && "selected")}
-                    key={option.value}
-                    type="button"
-                    onClick={() => setTrainingSource(option.value)}
-                  >
-                    <small>{option.status}</small>
-                    <strong>{option.title}</strong>
-                    <span>{option.detail}</span>
-                  </button>
-                ))}
+              <div className="onboarding-choice-grid">
+                {useCaseOptions.map((option) => {
+                  const blocker = capabilityBlocker(option.value, wearableSource, trainingSource);
+                  const selected = useCases.includes(option.value);
+                  return (
+                    <button
+                      className={cx("onboarding-choice capability-choice", selected && "selected", blocker && "disabled")}
+                      key={option.value}
+                      type="button"
+                      disabled={Boolean(blocker)}
+                      onClick={() => toggleUseCase(option.value)}
+                    >
+                      <span className="onboarding-select-mark" aria-hidden="true" />
+                      <small>{option.eyebrow}</small>
+                      <strong>{option.title}</strong>
+                      <span>{option.detail}</span>
+                      {blocker ? <span className="onboarding-info" data-tooltip={blocker}>i</span> : null}
+                    </button>
+                  );
+                })}
               </div>
             ) : null}
 
             {step === 3 ? (
-              <div className="onboarding-review">
-                <div>
-                  <small>Coaching focus</small>
-                  <strong>{selectedUseCaseLabels.join(", ")}</strong>
+              <div className="onboarding-review capability-review">
+                <div className="review-headline">
+                  <small>Based on your answers</small>
+                  <strong>FitOS Coach will focus on these surfaces.</strong>
                 </div>
-                <div>
-                  <small>Primary wearable</small>
-                  <strong>{selectedWearable.title}</strong>
-                </div>
-                <div>
-                  <small>Workout source</small>
-                  <strong>{selectedTraining.title}</strong>
-                </div>
-                <div>
-                  <small>Timezone</small>
-                  <strong>{timezone}</strong>
-                </div>
+                {capabilityPlan.map((item) => (
+                  <article className={cx("review-capability", item.enabled && "enabled", !item.available && "disabled")} key={item.value}>
+                    <span className="review-capability-status" aria-hidden="true" />
+                    <div>
+                      <small>{item.enabled ? "Included" : item.available ? "Available" : "Unavailable"}</small>
+                      <strong>{item.title}</strong>
+                      <p>{item.enabled ? item.activeDetail : item.blocker || "You can enable this now or later from Settings."}</p>
+                    </div>
+                    {!item.available ? <span className="onboarding-info" data-tooltip={item.blocker}>i</span> : null}
+                  </article>
+                ))}
               </div>
             ) : null}
 
@@ -414,17 +526,16 @@ export function OnboardingExperience({
           <div className="setup-checklist">
             {setupTasks.length ? setupTasks.map((task) => (
               <article className={cx("setup-task", task.state)} key={task.key}>
-                <span className="setup-check" aria-hidden="true">{task.state === "complete" ? "✓" : ""}</span>
+                <span className="setup-check" aria-hidden="true">
+                  <img className={task.logoClass} src={task.logo} alt="" />
+                  {task.state === "complete" ? <b>✓</b> : null}
+                </span>
                 <div>
                   <strong>{task.title}</strong>
                   <p>{task.detail}</p>
 
                   {task.key === "whoop" && task.state !== "complete" ? (
-                    <a className="button secondary" href="/api/whoop/connect">Connect WHOOP</a>
-                  ) : null}
-
-                  {task.key === "planned-wearable" && task.state !== "complete" ? (
-                    <button type="button" onClick={() => setPlannedAcknowledged(true)}>Acknowledge planned integration</button>
+                    <a className="button secondary" href="/api/whoop/connect?next=/onboarding?phase=setup">Connect WHOOP</a>
                   ) : null}
 
                   {task.key === "hevy" && task.state !== "complete" ? (
@@ -457,7 +568,10 @@ export function OnboardingExperience({
               </article>
             )) : (
               <article className="setup-task complete">
-                <span className="setup-check" aria-hidden="true">✓</span>
+                <span className="setup-check" aria-hidden="true">
+                  <img src="/brand/fitos-mark.svg" alt="" />
+                  <b>✓</b>
+                </span>
                 <div>
                   <strong>No external setup required</strong>
                   <p>Your selected FitOS setup is ready without OAuth or API keys.</p>

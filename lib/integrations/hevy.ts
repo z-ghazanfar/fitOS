@@ -36,6 +36,20 @@ type PaginatedWorkoutEvents = {
   workout_events?: WorkoutEvent[];
 };
 
+type HevyBodyMeasurement = {
+  date: string;
+  weight_kg?: number | null;
+  lean_mass_kg?: number | null;
+  fat_percent?: number | null;
+  [key: string]: unknown;
+};
+
+type PaginatedBodyMeasurements = {
+  page?: number;
+  page_count?: number;
+  body_measurements?: HevyBodyMeasurement[];
+};
+
 async function getHevyApiKey(userId: string) {
   const token = await prisma.integrationToken.findUnique({
     where: { userId_provider: { userId, provider: IntegrationProvider.HEVY } },
@@ -82,6 +96,45 @@ function estimateOneRepMax(weightKg?: number | null, reps?: number | null) {
     return null;
   }
   return weightKg * (1 + reps / 30);
+}
+
+function bodyMeasurementTimestamp(date: string) {
+  return new Date(`${date}T12:00:00.000Z`);
+}
+
+async function upsertBodyMeasurement(userId: string, measurement: HevyBodyMeasurement) {
+  if (!measurement.date || measurement.weight_kg == null) {
+    return false;
+  }
+
+  const measuredAt = bodyMeasurementTimestamp(measurement.date);
+
+  await prisma.bodyWeightLog.upsert({
+    where: {
+      userId_measuredAt_source: {
+        userId,
+        measuredAt,
+        source: "hevy_body_measurement",
+      },
+    },
+    update: {
+      weightKg: measurement.weight_kg,
+      leanMassKg: measurement.lean_mass_kg ?? null,
+      fatPercent: measurement.fat_percent ?? null,
+      rawMeasurement: measurement as never,
+    },
+    create: {
+      userId,
+      measuredAt,
+      weightKg: measurement.weight_kg,
+      leanMassKg: measurement.lean_mass_kg ?? null,
+      fatPercent: measurement.fat_percent ?? null,
+      rawMeasurement: measurement as never,
+      source: "hevy_body_measurement",
+    },
+  });
+
+  return true;
 }
 
 async function upsertWorkout(userId: string, workout: HevyWorkout) {
@@ -159,6 +212,27 @@ async function upsertWorkout(userId: string, workout: HevyWorkout) {
   }
 }
 
+export async function syncHevyBodyMeasurements(userId: string) {
+  let page = 1;
+  let imported = 0;
+  let pageCount = 1;
+
+  do {
+    const response = await hevyFetch<PaginatedBodyMeasurements>(userId, `/v1/body_measurements?page=${page}&pageSize=10`);
+
+    pageCount = response.page_count ?? 1;
+    for (const measurement of response.body_measurements ?? []) {
+      if (await upsertBodyMeasurement(userId, measurement)) {
+        imported += 1;
+      }
+    }
+
+    page += 1;
+  } while (page <= pageCount);
+
+  return { imported };
+}
+
 export async function syncHevyBackfill(userId: string) {
   let page = 1;
   let imported = 0;
@@ -191,7 +265,9 @@ export async function syncHevyBackfill(userId: string) {
     },
   });
 
-  return { imported };
+  const bodyMeasurements = await syncHevyBodyMeasurements(userId);
+
+  return { imported, bodyMeasurements: bodyMeasurements.imported };
 }
 
 export async function syncHevyEvents(userId: string) {
@@ -241,5 +317,7 @@ export async function syncHevyEvents(userId: string) {
     create: { userId, provider: IntegrationProvider.HEVY, lastSyncedAt: new Date(), cursor },
   });
 
-  return { updated, deleted };
+  const bodyMeasurements = await syncHevyBodyMeasurements(userId);
+
+  return { updated, deleted, bodyMeasurements: bodyMeasurements.imported };
 }

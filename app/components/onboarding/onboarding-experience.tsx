@@ -22,39 +22,44 @@ type Phase = "questions" | "loading" | "setup";
 type CapabilityOption = {
   value: OnboardingUseCase;
   title: string;
-  eyebrow: string;
+  status: string;
   detail: string;
   activeDetail: string;
+  disabledDetail: string;
 };
 
 const useCaseOptions: CapabilityOption[] = [
   {
     value: "nutrition",
     title: "Nutrition logging",
-    eyebrow: "Always available",
-    detail: "Log calories, protein, carbs, and fats through the FitOS Coach conversation.",
-    activeDetail: "Estimate food in ChatGPT, confirm it, and store daily totals in FitOS.",
+    status: "Included",
+    detail: "Estimate meals in ChatGPT and save daily totals to FitOS.",
+    activeDetail: "You can log food, confirm the estimate, and keep daily calories and macros in FitOS.",
+    disabledDetail: "",
   },
   {
     value: "coach",
     title: "AI coach",
-    eyebrow: "GPT setup",
-    detail: "Use the shared FitOS Coach GPT once you authenticate with FitOS.",
-    activeDetail: "Ask coaching questions with nutrition, training, and recovery context attached.",
+    status: "Included",
+    detail: "Ask questions with your FitOS data attached.",
+    activeDetail: "You can use the shared FitOS Coach GPT after signing in with your FitOS account.",
+    disabledDetail: "",
   },
   {
     value: "training",
     title: "Training progression",
-    eyebrow: "Workout data required",
-    detail: "Needs Hevy Pro API sync or manual workout entry to generate progression targets.",
+    status: "Requires workouts",
+    detail: "Get next-session targets from your workout history.",
     activeDetail: "Track workout history, movement exposure, and next-session progression targets.",
+    disabledDetail: "Add Hevy Pro sync or manual workout entry to unlock progression targets.",
   },
   {
     value: "recovery",
     title: "Recovery insights",
-    eyebrow: "Wearable required",
-    detail: "Needs a connected wearable to show readiness, sleep, strain, HRV, and fatigue signals.",
+    status: "Requires wearable",
+    detail: "Use wearable data to understand recovery and readiness.",
     activeDetail: "Blend wearable recovery context with nutrition and gym performance.",
+    disabledDetail: "Connect a supported wearable to unlock recovery insights.",
   },
 ];
 
@@ -66,8 +71,8 @@ const wearableOptions: Array<{
   logo?: string;
   disabled?: boolean;
 }> = [
-  { value: "none", title: "No wearable", detail: "Use FitOS without recovery device data for now.", status: "Ready" },
-  { value: "whoop", title: "WHOOP", detail: "Recovery, strain, sleep, HRV, and RHR through OAuth.", status: "Connect now", logo: "/logos/whoop.svg" },
+  { value: "none", title: "No wearable", detail: "Skip recovery tracking for now.", status: "Ready" },
+  { value: "whoop", title: "WHOOP", detail: "Connect recovery, strain, sleep, HRV, and RHR.", status: "Available", logo: "/logos/whoop.svg" },
   { value: "oura", title: "Oura", detail: "Coming soon.", status: "Coming soon", logo: "/logos/oura.svg", disabled: true },
   { value: "garmin", title: "Garmin", detail: "Coming soon.", status: "Coming soon", logo: "/logos/garmin.svg", disabled: true },
 ];
@@ -79,9 +84,9 @@ const trainingOptions: Array<{
   status: string;
   logo?: string;
 }> = [
-  { value: "hevy", title: "Hevy Pro API", detail: "Best for automatic workout sync. Requires Hevy Pro.", status: "Automatic", logo: "/logos/hevy.svg" },
-  { value: "manual", title: "Manually entering your data", detail: "Use FitOS progression without Hevy Pro by entering workout data yourself.", status: "Manual" },
-  { value: "none", title: "No workout data", detail: "Keep FitOS focused on nutrition and AI coaching without training progression.", status: "Skip" },
+  { value: "hevy", title: "Hevy Pro API", detail: "Automatic workout sync with a Hevy Pro key.", status: "Automatic", logo: "/logos/hevy.svg" },
+  { value: "manual", title: "Manually entering your data", detail: "Still use progression without Hevy Pro.", status: "Manual" },
+  { value: "none", title: "No workout data", detail: "Use FitOS for nutrition and coaching only.", status: "Skip" },
 ];
 
 function useBrowserTimezone(fallback: string) {
@@ -133,27 +138,27 @@ function stepCopy(step: number) {
     return {
       eyebrow: "Step 1 of 4",
       title: "What wearable do you use?",
-      body: "Choose the recovery source you actually use. FitOS only shows recovery insights when a supported device is connected.",
+      body: "Choose the health source you actually use. Recovery features only appear when a supported wearable is connected.",
     };
   }
   if (step === 1) {
     return {
       eyebrow: "Step 2 of 4",
-      title: "How will your workouts get into FitOS?",
-      body: "Hevy Pro gives automatic sync. If you do not have Hevy Pro, manual entry still lets you use training progression.",
+      title: "How will FitOS get your workouts?",
+      body: "Use Hevy Pro for automatic sync, enter workouts yourself, or skip training data for now.",
     };
   }
   if (step === 2) {
     return {
       eyebrow: "Step 3 of 4",
-      title: "Choose what FitOS should coach.",
-      body: "The available surfaces are based on your setup. Anything unavailable is disabled with the reason shown.",
+      title: "Choose your FitOS features.",
+      body: "Your answers decide what appears in the app. Anything unavailable is shown clearly.",
     };
   }
   return {
     eyebrow: "Step 4 of 4",
-    title: "FitOS will build this for you.",
-    body: "Review the coaching surfaces and the connections FitOS needs before your workspace is created.",
+    title: "Let’s build your FitOS.",
+    body: "Review what will be included and what still needs a connection before you start.",
   };
 }
 
@@ -229,6 +234,7 @@ export function OnboardingExperience({
         detail: "Open the shared GPT, sign into FitOS, then pin it in ChatGPT for quick access.",
         state: isDone(status.gptConnected) as "complete" | "pending",
         logo: "/logos/chatgpt.svg",
+        logoClass: "logo-invert",
       });
     }
     return tasks;
@@ -401,7 +407,7 @@ export function OnboardingExperience({
           </div>
           <p className="eyebrow">Building your workspace</p>
           <h1>Customizing FitOS for your setup.</h1>
-          <p>Mapping your selected sources to the dashboard, coach, and required connection tasks.</p>
+          <p>Turning your answers into the right dashboard, coach context, and setup tasks.</p>
         </section>
       ) : null}
 
@@ -425,11 +431,11 @@ export function OnboardingExperience({
                     onClick={() => selectWearable(option.value, option.disabled)}
                   >
                     <span className="onboarding-select-mark" aria-hidden="true" />
-                    <small>{option.status}</small>
                     <div className="onboarding-logo-lockup">
                       {option.logo ? <img src={option.logo} alt="" /> : <span>No device</span>}
                     </div>
                     <strong>{option.title}</strong>
+                    <small>{option.status}</small>
                     <span>{option.detail}</span>
                   </button>
                 ))}
@@ -446,11 +452,11 @@ export function OnboardingExperience({
                     onClick={() => selectTraining(option.value)}
                   >
                     <span className="onboarding-select-mark" aria-hidden="true" />
-                    <small>{option.status}</small>
                     <div className="onboarding-logo-lockup">
                       {option.logo ? <img src={option.logo} alt="" /> : <span>Manual</span>}
                     </div>
                     <strong>{option.title}</strong>
+                    <small>{option.status}</small>
                     <span>{option.detail}</span>
                   </button>
                 ))}
@@ -471,8 +477,8 @@ export function OnboardingExperience({
                       onClick={() => toggleUseCase(option.value)}
                     >
                       <span className="onboarding-select-mark" aria-hidden="true" />
-                      <small>{option.eyebrow}</small>
                       <strong>{option.title}</strong>
+                      <small>{blocker ? "Unavailable" : selected ? "Included" : option.status}</small>
                       <span>{option.detail}</span>
                       {blocker ? <span className="onboarding-info" data-tooltip={blocker}>i</span> : null}
                     </button>
@@ -485,7 +491,7 @@ export function OnboardingExperience({
               <div className="onboarding-review capability-review">
                 <div className="review-headline">
                   <small>Based on your answers</small>
-                  <strong>FitOS Coach will focus on these surfaces.</strong>
+                  <strong>Your FitOS setup will include these features.</strong>
                 </div>
                 {capabilityPlan.map((item) => (
                   <article className={cx("review-capability", item.enabled && "enabled", !item.available && "disabled")} key={item.value}>
@@ -493,7 +499,7 @@ export function OnboardingExperience({
                     <div>
                       <small>{item.enabled ? "Included" : item.available ? "Available" : "Unavailable"}</small>
                       <strong>{item.title}</strong>
-                      <p>{item.enabled ? item.activeDetail : item.blocker || "You can enable this now or later from Settings."}</p>
+                      <p>{item.enabled ? item.activeDetail : item.blocker || item.disabledDetail || "You can enable this later from Settings."}</p>
                     </div>
                     {!item.available ? <span className="onboarding-info" data-tooltip={item.blocker}>i</span> : null}
                   </article>
@@ -519,8 +525,8 @@ export function OnboardingExperience({
         <section className="onboarding-stage setup-stage">
           <aside className="onboarding-context">
             <p className="eyebrow">Final setup</p>
-            <h1>Connect the tools you selected.</h1>
-            <p>FitOS checks each connection automatically. Complete the required tasks, then enter your dashboard.</p>
+            <h1>Connect your tools.</h1>
+            <p>Finish the required connections, then enter your dashboard with everything already tailored.</p>
           </aside>
 
           <div className="setup-checklist">

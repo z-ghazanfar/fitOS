@@ -7,13 +7,11 @@ import { oauthScopes } from "@/lib/auth/oauth";
 import { prisma } from "@/lib/prisma";
 import {
   createOAuthClientAction,
-  createShortcutTokenAction,
   createUserAction,
   disableUserAction,
   importNutritionCsvAction,
   importWeightCsvAction,
   revokeOAuthClientAction,
-  revokeShortcutTokenAction,
   rotateOAuthClientSecretAction,
   saveCoachProfileAction,
   saveHevyKeyAction,
@@ -430,14 +428,13 @@ export default async function SettingsPage({
   const isOwner = user.role === "owner";
   const cookieStore = await cookies();
   const secretFlash = parseSecretFlash(cookieStore.get("fitos_settings_secret_flash")?.value);
-  const [integrations, syncStates, coachProfileResult, oauthClients, shortcutTokens, users, waitlistEntries, sharedGptConfig] = await Promise.all([
+  const [integrations, syncStates, coachProfileResult, oauthClients, users, waitlistEntries, sharedGptConfig] = await Promise.all([
     prisma.integrationToken.findMany({ where: { userId: user.id } }),
     prisma.syncState.findMany({ where: { userId: user.id } }),
     getCoachProfileWithRevisions(user.id),
     isOwner
       ? prisma.oAuthClient.findMany({ orderBy: { createdAt: "desc" } })
       : Promise.resolve([]),
-    prisma.shortcutToken.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } }),
     isOwner
       ? prisma.user.findMany({ orderBy: { createdAt: "asc" } })
       : Promise.resolve([]),
@@ -589,7 +586,7 @@ export default async function SettingsPage({
                   </span>
                   <div>
                     <strong>Hevy Pro API sync</strong>
-                    <p>Automatic workout sync requires a Hevy Pro API key. Users without Pro should choose manual workout import instead.</p>
+                    <p>Automatic workout and body measurement sync requires a Hevy Pro API key. Users without Pro should choose manual workout import instead.</p>
                   </div>
                 </div>
                 <form className="settings-inline-form" action={saveHevyKeyAction}>
@@ -638,10 +635,10 @@ export default async function SettingsPage({
                   </span>
                   <div>
                     <strong>Apple Health / Apple Watch</strong>
-                    <p>Use Health exports and iOS Shortcuts for bodyweight until richer health integrations are added.</p>
+                    <p>Use CSV exports for historical backfill. Hevy Pro is the preferred automatic path for synced body measurements.</p>
                   </div>
                 </div>
-                <StatusPill tone="blue">Shortcut</StatusPill>
+                <StatusPill tone="blue">CSV</StatusPill>
               </article>
             ) : null}
 
@@ -689,7 +686,7 @@ export default async function SettingsPage({
                   <div>
                     <p className="eyebrow">CSV Import</p>
                     <h3>Weight history</h3>
-                    <p className="muted">Paste Apple Health, Renpho, or simple date/weight CSV history to backfill the trend chart.</p>
+                    <p className="muted">Paste Renpho, Hevy export, or simple date/weight CSV history to backfill the trend chart.</p>
                   </div>
                   <label>
                     Unit
@@ -715,38 +712,6 @@ export default async function SettingsPage({
             </div>
           </Panel>
         ) : null}
-
-        <Panel title="Apple Health Shortcut Tokens" className="span-12 settings-panel">
-            <div className="settings-row">
-              <div className="settings-row-main">
-                <span className="material-symbols-outlined" aria-hidden="true">key</span>
-                <div>
-                  <strong>Shortcut sync token</strong>
-                  <p>Use this token in the iOS Shortcut header to sync weight from Apple Health or a Renpho-backed Health setup.</p>
-                </div>
-              </div>
-              <form className="settings-inline-form" action={createShortcutTokenAction}>
-                <input name="name" defaultValue="Apple Health Shortcut" aria-label="Shortcut token name" />
-                <button type="submit">Create Token</button>
-              </form>
-            </div>
-            <div className="table-list">
-              {shortcutTokens.map((token) => (
-                <div className="compact-row" key={token.id}>
-                  <span>{token.name}</span>
-                  <code>{token.tokenPrefix}...</code>
-                  <b className={token.revokedAt ? "danger-text" : "secondary-text"}>{token.revokedAt ? "revoked" : "active"}</b>
-                  {!token.revokedAt ? (
-                    <form action={revokeShortcutTokenAction}>
-                      <input name="tokenId" type="hidden" value={token.id} />
-                      <button className="warning" type="submit">Revoke</button>
-                    </form>
-                  ) : null}
-                </div>
-              ))}
-              {!shortcutTokens.length ? <p className="muted">No shortcut tokens yet.</p> : null}
-            </div>
-          </Panel>
 
         <form className="panel-card form-stack settings-panel span-8" action={saveCoachProfileAction}>
           <div className="section-title">

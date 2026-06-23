@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
+
 import { generateRecommendationsAction } from "@/app/actions";
 import { EmptyState, Panel, SectionHeader, StatusPill } from "@/app/components/ui-primitives";
 import { displayDate } from "@/lib/dates";
@@ -48,6 +50,10 @@ type TopExercise = {
   latest: string;
   best: string;
 };
+
+function cx(...classes: Array<string | false | null | undefined>) {
+  return classes.filter(Boolean).join(" ");
+}
 
 function WorkoutHeatmap({ days }: { days: HeatmapDay[] }) {
   const trainedDays = days.filter((day) => day.count > 0).length;
@@ -98,37 +104,6 @@ function WorkoutHeatmap({ days }: { days: HeatmapDay[] }) {
   );
 }
 
-type MuscleGroup = "legs" | "back" | "chest" | "shoulders" | "arms" | "core";
-
-function muscleGroupForExercise(title: string): MuscleGroup {
-  const lower = title.toLowerCase();
-  if (/squat|leg|calf|lunge|hamstring|rdl|romanian/.test(lower)) return "legs";
-  if (/row|pull|lat|pulldown|deadlift|back/.test(lower)) return "back";
-  if (/bench|chest|fly|dip|push/.test(lower)) return "chest";
-  if (/shoulder|raise|delt|ohp|overhead/.test(lower)) return "shoulders";
-  if (/curl|tricep|extension|pushdown|arm/.test(lower)) return "arms";
-  if (/crunch|plank|abs|core/.test(lower)) return "core";
-  return "core";
-}
-
-function BodyMap({ targets }: { targets: TargetRow[] }) {
-  const activeGroups = new Set(targets.map((target) => muscleGroupForExercise(target.exerciseTitle)));
-  const isActive = (group: MuscleGroup) => activeGroups.has(group);
-
-  return (
-    <div className="body-map" aria-label="Muscle emphasis for next session">
-      <span className={`body-part head ${isActive("shoulders") ? "active" : ""}`} />
-      <span className={`body-part torso chest ${isActive("chest") ? "active" : ""}`} />
-      <span className={`body-part torso back ${isActive("back") ? "active" : ""}`} />
-      <span className={`body-part core ${isActive("core") ? "active" : ""}`} />
-      <span className={`body-part arm left ${isActive("arms") || isActive("shoulders") ? "active" : ""}`} />
-      <span className={`body-part arm right ${isActive("arms") || isActive("shoulders") ? "active" : ""}`} />
-      <span className={`body-part leg left ${isActive("legs") ? "active" : ""}`} />
-      <span className={`body-part leg right ${isActive("legs") ? "active" : ""}`} />
-    </div>
-  );
-}
-
 export function TrainingCommandCenter({
   nextSplit,
   targetRows,
@@ -144,112 +119,176 @@ export function TrainingCommandCenter({
   topExercises: TopExercise[];
   lastMatchingWorkout?: string;
 }) {
-  const selectedTarget = targetRows[0];
+  const [selectedTargetId, setSelectedTargetId] = useState(targetRows[0]?.id ?? "");
+
+  useEffect(() => {
+    if (!targetRows.length) {
+      setSelectedTargetId("");
+      return;
+    }
+
+    if (!targetRows.some((target) => target.id === selectedTargetId)) {
+      setSelectedTargetId(targetRows[0].id);
+    }
+  }, [selectedTargetId, targetRows]);
+
+  const selectedTarget = useMemo(
+    () => targetRows.find((target) => target.id === selectedTargetId) ?? targetRows[0],
+    [selectedTargetId, targetRows],
+  );
 
   return (
     <section className="content-grid">
-      <Panel
-        className="span-8"
-        title="Target Progressive Overload"
-        meta={<StatusPill tone="good">{targetRows.length} targets</StatusPill>}
-      >
-        <SectionHeader eyebrow="Next workout" title={nextSplit} />
-        {targetRows.length ? (
-          <div className="table-scroll">
-            <table className="data-table target-table">
-              <thead>
-                <tr>
-                  <th>Exercise</th>
-                  <th>Target Weight</th>
-                  <th>Sets/Reps</th>
-                  <th>Strategy</th>
-                  <th>Rationale</th>
-                </tr>
-              </thead>
-              <tbody>
-                {targetRows.map((target) => (
-                  <tr key={target.id}>
-                    <td>
-                      <strong className="primary-text">{target.exerciseTitle}</strong>
-                    </td>
-                    <td>{target.targetWeight}</td>
-                    <td>{target.targetPrescription}</td>
-                    <td className="secondary-text">{target.strategy}</td>
-                    <td className="muted">{target.rationale}</td>
+      <div className="session-planning-grid">
+        <Panel
+          className="session-target-panel"
+          title="Target Progressive Overload"
+          meta={<StatusPill tone="good">{targetRows.length} targets</StatusPill>}
+        >
+          <SectionHeader eyebrow="Next workout" title={nextSplit} />
+          {targetRows.length ? (
+            <div className="table-scroll">
+              <table className="data-table target-table">
+                <thead>
+                  <tr>
+                    <th>Exercise</th>
+                    <th>Target Weight</th>
+                    <th>Sets/Reps</th>
+                    <th>Strategy</th>
+                    <th>Rationale</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState title="No targets yet" detail="Use the sidebar sync button, then recalculate recommendations." />
-        )}
-        <div className="sync-actions">
-          <form action={generateRecommendationsAction}>
-            <button className="ghost-button" type="submit">Recalculate Targets</button>
-          </form>
-        </div>
-      </Panel>
-
-      <Panel className="span-4" title="Next Session Brief" meta={<StatusPill tone="blue">{nextSplit}</StatusPill>}>
-        <div className="brief-stack">
-          <div className="compact-stat">
-            <span>Session</span>
-            <strong>{nextSplit}</strong>
-          </div>
-          <div className="compact-row brief-row">
-            <span>You last trained this</span>
-            <b>{lastMatchingWorkout ?? "--"}</b>
-          </div>
-          <div className="muscle-brief">
-            <BodyMap targets={targetRows} />
-            <div>
-              <span>Session emphasis</span>
-              <strong>{targetRows.length ? `${nextSplit} movement pattern` : "Awaiting targets"}</strong>
+                </thead>
+                <tbody>
+                  {targetRows.map((target) => (
+                    <tr
+                      aria-selected={selectedTarget?.id === target.id}
+                      className={cx("target-row", selectedTarget?.id === target.id && "selected")}
+                      key={target.id}
+                      onClick={() => setSelectedTargetId(target.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setSelectedTargetId(target.id);
+                        }
+                      }}
+                      tabIndex={0}
+                    >
+                      <td>
+                        <strong className="primary-text">{target.exerciseTitle}</strong>
+                      </td>
+                      <td>{target.targetWeight}</td>
+                      <td>{target.targetPrescription}</td>
+                      <td className="secondary-text">{target.strategy}</td>
+                      <td className="muted">{target.rationale}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
+          ) : (
+            <EmptyState title="No targets yet" detail="Use the sidebar sync button, then recalculate recommendations." />
+          )}
+          <div className="sync-actions">
+            <form action={generateRecommendationsAction}>
+              <button className="ghost-button" type="submit">Recalculate Targets</button>
+            </form>
           </div>
+        </Panel>
+
+        <div className="session-side-stack">
+          <Panel className="session-brief-panel" title="Next Session Brief" meta={<StatusPill tone="blue">{nextSplit}</StatusPill>}>
+            <div className="session-brief-grid">
+              <div className="session-brief-stat">
+                <span>Session</span>
+                <strong>{nextSplit}</strong>
+              </div>
+              <div className="session-brief-stat">
+                <span>Last trained</span>
+                <strong>{lastMatchingWorkout ?? "--"}</strong>
+              </div>
+              <div className="session-brief-stat">
+                <span>Exercise targets</span>
+                <strong>{targetRows.length ? `${targetRows.length} active` : "Awaiting targets"}</strong>
+              </div>
+            </div>
+            <p className="session-brief-note">
+              Select a target exercise to inspect its latest sets, load, reps, and volume from the most recent Hevy sync.
+            </p>
+          </Panel>
+
+          <Panel
+            className="exercise-analytics-panel"
+            title="Exercise Analytics"
+            meta={<StatusPill tone="good">Est 1RM: {selectedTarget?.bestOneRm ?? "--"}</StatusPill>}
+          >
+            {targetRows.length ? (
+              <div className="exercise-selector" role="listbox" aria-label="Select exercise for analytics">
+                {targetRows.map((target) => (
+                  <button
+                    aria-selected={selectedTarget?.id === target.id}
+                    className={cx("exercise-selector-option", selectedTarget?.id === target.id && "selected")}
+                    key={target.id}
+                    onClick={() => setSelectedTargetId(target.id)}
+                    role="option"
+                    type="button"
+                  >
+                    <strong>{target.exerciseTitle}</strong>
+                    <span>{target.targetWeight} / {target.targetPrescription}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            <SectionHeader eyebrow="Selected Exercise" title={selectedTarget?.exerciseTitle ?? "No exercise selected"} icon="analytics" />
+            {selectedTarget?.sets.length ? (
+              <div className="table-scroll">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Set</th>
+                      <th>Weight</th>
+                      <th>Reps</th>
+                      <th>RPE</th>
+                      <th>Volume</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {selectedTarget.sets.map((set) => (
+                      <tr key={set.id}>
+                        <td>{String(set.setIndex + 1).padStart(2, "0")}</td>
+                        <td>{set.weight}</td>
+                        <td>{set.reps}</td>
+                        <td className={set.rpeTone}>{set.rpe}</td>
+                        <td>{set.volume}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState title="Exercise detail unavailable" detail="Use the sidebar sync button to populate recent set-level analytics." />
+            )}
+            <p className="muted">Last recorded session: {selectedTarget?.lastSessionDate ?? "--"}</p>
+          </Panel>
         </div>
-      </Panel>
+      </div>
 
       <Panel className="span-5" title="Training Consistency" meta={<StatusPill>14 weeks</StatusPill>}>
         <WorkoutHeatmap days={heatmapDays} />
       </Panel>
 
-      <Panel
-        className="span-7"
-        title="Exercise Analytics"
-        meta={<StatusPill tone="good">Est 1RM: {selectedTarget?.bestOneRm ?? "--"}</StatusPill>}
-      >
-        <SectionHeader eyebrow="Selected Exercise" title={selectedTarget?.exerciseTitle ?? "No exercise selected"} icon="analytics" />
-        {selectedTarget?.sets.length ? (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Set</th>
-                  <th>Weight</th>
-                  <th>Reps</th>
-                  <th>RPE</th>
-                  <th>Volume</th>
-                </tr>
-              </thead>
-              <tbody>
-                {selectedTarget.sets.map((set) => (
-                  <tr key={set.id}>
-                    <td>{String(set.setIndex + 1).padStart(2, "0")}</td>
-                    <td>{set.weight}</td>
-                    <td>{set.reps}</td>
-                    <td className={set.rpeTone}>{set.rpe}</td>
-                    <td>{set.volume}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <EmptyState title="Exercise detail unavailable" detail="Use the sidebar sync button to populate recent set-level analytics." />
-        )}
-        <p className="muted">Last recorded session: {selectedTarget?.lastSessionDate ?? "--"}</p>
+      <Panel className="span-7" title="Most Trained Lifts" meta={<StatusPill>Last 90 days</StatusPill>}>
+        <div className="exercise-list">
+          {topExercises.map((exercise) => (
+            <div className="exercise-row" key={exercise.title}>
+              <div>
+                <strong>{exercise.title}</strong>
+                <span>{exercise.sessions} sessions / latest: {exercise.latest}</span>
+              </div>
+              <b>{exercise.best}</b>
+            </div>
+          ))}
+          {!topExercises.length ? <p className="muted">No Hevy set data yet.</p> : null}
+        </div>
       </Panel>
 
       <Panel className="span-5" title="Hevy Session Logs" meta={<StatusPill>{workoutLogs.length} recent</StatusPill>}>
@@ -268,21 +307,6 @@ export function TrainingCommandCenter({
             </article>
           ))}
           {!workoutLogs.length ? <p className="muted">No workouts synced yet.</p> : null}
-        </div>
-      </Panel>
-
-      <Panel className="span-7" title="Most Trained Lifts" meta={<StatusPill>Last 90 days</StatusPill>}>
-        <div className="exercise-list">
-          {topExercises.map((exercise) => (
-            <div className="exercise-row" key={exercise.title}>
-              <div>
-                <strong>{exercise.title}</strong>
-                <span>{exercise.sessions} sessions / latest: {exercise.latest}</span>
-              </div>
-              <b>{exercise.best}</b>
-            </div>
-          ))}
-          {!topExercises.length ? <p className="muted">No Hevy set data yet.</p> : null}
         </div>
       </Panel>
     </section>

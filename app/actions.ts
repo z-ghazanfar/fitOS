@@ -276,7 +276,8 @@ export async function runHevyBackfillAction() {
   try {
     const result = await syncHevyBackfill(user.id);
     await generateRecommendations(user.id);
-    target = syncMessage({ notice: `Backfilled ${result.imported} Hevy workouts.` });
+    const measurementCopy = result.bodyMeasurements ? ` Imported ${result.bodyMeasurements} body measurements.` : "";
+    target = syncMessage({ notice: `Backfilled ${result.imported} Hevy workouts.${measurementCopy}` });
   } catch (error) {
     target = syncMessage({ error: error instanceof Error ? error.message : "Hevy backfill failed." });
   }
@@ -289,7 +290,8 @@ export async function runHevyIncrementalAction() {
   try {
     const result = await syncHevyEvents(user.id);
     await generateRecommendations(user.id);
-    target = syncMessage({ notice: `Hevy sync complete: ${result.updated} updated, ${result.deleted} deleted.` });
+    const measurementCopy = result.bodyMeasurements ? ` Imported ${result.bodyMeasurements} body measurements.` : "";
+    target = syncMessage({ notice: `Hevy sync complete: ${result.updated} updated, ${result.deleted} deleted.${measurementCopy}` });
   } catch (error) {
     target = syncMessage({ error: error instanceof Error ? error.message : "Hevy sync failed." });
   }
@@ -371,7 +373,7 @@ function parseWeightCsv(raw: string, fallbackUnit: WeightUnit) {
   const weightIndex = headers.findIndex((header) => header === "weight" || header === "weightlb" || header === "weightkg");
   const hasHeader = dateIndex >= 0 && weightIndex >= 0;
   const hasBodyCompositionColumns = hasHeader && headers.some((header) => ["bmi", "bodyfat", "skeletalmuscle", "bmrkcal"].includes(header));
-  const source = hasBodyCompositionColumns ? "apple_health_csv_import" : "manual_weight_import";
+  const source = hasBodyCompositionColumns ? "body_composition_csv_import" : "manual_weight_import";
   const headerUnit = hasHeader && headers[weightIndex].includes("kg") ? "kg" : hasHeader && headers[weightIndex].includes("lb") ? "lb" : null;
   const unit = headerUnit ?? fallbackUnit;
   const entriesByDate = new Map<string, ParsedWeightEntry>();

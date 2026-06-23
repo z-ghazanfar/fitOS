@@ -226,12 +226,15 @@ model DailyNutrition {
 }
 
 model BodyWeightLog {
-  id         String   @id @default(cuid())
-  userId     String
-  measuredAt DateTime
-  weightKg   Float
-  source     String
-  createdAt  DateTime @default(now())
+  id             String   @id @default(cuid())
+  userId         String
+  measuredAt     DateTime
+  weightKg       Float
+  leanMassKg     Float?
+  fatPercent     Float?
+  rawMeasurement Json?
+  source         String
+  createdAt      DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -126,8 +126,7 @@ export function LandingExperience() {
       <div className="marketing-noise" aria-hidden="true" />
       <nav className="marketing-nav" aria-label="FitOS landing navigation">
         <Link href="/" className="marketing-brand" aria-label="FitOS home">
-          <img src="/brand/fitos-mark.svg" alt="" aria-hidden="true" />
-          <span>Fit<em>OS</em></span>
+          <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
         </Link>
         <div>
           <a href="#system">How it works</a>

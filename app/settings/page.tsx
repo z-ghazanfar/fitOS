@@ -17,10 +17,13 @@ import {
   rotateOAuthClientSecretAction,
   saveCoachProfileAction,
   saveHevyKeyAction,
+  saveOnboardingPreferencesAction,
+  saveSharedGptConfigAction,
 } from "@/app/actions";
 import { AppFrame } from "@/app/components/app-frame";
 import { CommandHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { displayDateTime } from "@/lib/dates";
+import { getSharedGptConfig, onboardingSelectionsFromModules } from "@/lib/onboarding";
 
 function sharedGptActionSchema(baseUrl: string) {
   const actionBaseUrl = baseUrl.startsWith("https://")
@@ -427,7 +430,7 @@ export default async function SettingsPage({
   const isOwner = user.role === "owner";
   const cookieStore = await cookies();
   const secretFlash = parseSecretFlash(cookieStore.get("fitos_settings_secret_flash")?.value);
-  const [integrations, syncStates, coachProfileResult, oauthClients, shortcutTokens, users, waitlistEntries] = await Promise.all([
+  const [integrations, syncStates, coachProfileResult, oauthClients, shortcutTokens, users, waitlistEntries, sharedGptConfig] = await Promise.all([
     prisma.integrationToken.findMany({ where: { userId: user.id } }),
     prisma.syncState.findMany({ where: { userId: user.id } }),
     getCoachProfileWithRevisions(user.id),
@@ -439,12 +442,14 @@ export default async function SettingsPage({
       ? prisma.user.findMany({ orderBy: { createdAt: "asc" } })
       : Promise.resolve([]),
     getWaitlistEntriesForOwner(isOwner),
+    getSharedGptConfig(),
   ]);
   const connected = new Set(integrations.map((integration) => integration.provider));
   const syncByProvider = new Map(syncStates.map((state) => [state.provider, state]));
   const whoopLastSyncedAt = syncByProvider.get(IntegrationProvider.WHOOP)?.lastSyncedAt;
   const { profile: coachProfile, revisions: coachProfileRevisions } = coachProfileResult;
   const modules = new Set(user.enabledModules);
+  const setupSelections = onboardingSelectionsFromModules(user.enabledModules);
   const usesNutrition = modules.has("nutrition");
   const usesHevy = modules.has("hevy");
   const usesManualTraining = modules.has("manual_training");
@@ -491,11 +496,74 @@ export default async function SettingsPage({
               {usesNutrition ? <StatusPill tone="good">Nutrition</StatusPill> : null}
               {usesTraining ? <StatusPill tone="blue">Training</StatusPill> : null}
               {usesRecovery ? <StatusPill tone="warn">Recovery</StatusPill> : null}
-              <Link className="button secondary" href="/onboarding">
-                Edit Setup
-              </Link>
             </div>
           </div>
+          <details className="settings-details setup-editor">
+            <summary>Edit setup</summary>
+            <form className="compact-setup-form" action={saveOnboardingPreferencesAction}>
+              <input name="returnTo" type="hidden" value="/settings" />
+              <input name="unitSystem" type="hidden" value={user.unitSystem} />
+              <input name="timezone" type="hidden" value={user.timezone || "America/New_York"} />
+
+              <fieldset>
+                <legend>What FitOS should show you</legend>
+                <label>
+                  <input name="modules" type="checkbox" value="nutrition" defaultChecked={setupSelections.useCases.includes("nutrition")} />
+                  Nutrition logging
+                </label>
+                <label>
+                  <input name="modules" type="checkbox" value="training" defaultChecked={setupSelections.useCases.includes("training")} />
+                  Training progression
+                </label>
+                <label>
+                  <input name="modules" type="checkbox" value="recovery" defaultChecked={setupSelections.useCases.includes("recovery")} />
+                  Recovery context
+                </label>
+                <label>
+                  <input name="modules" type="checkbox" value="coach" defaultChecked={setupSelections.useCases.includes("coach")} />
+                  AI coach
+                </label>
+              </fieldset>
+
+              <fieldset>
+                <legend>Primary wearable or health source</legend>
+                <label>
+                  <input name="wearableSource" type="radio" value="none" defaultChecked={setupSelections.wearableSource === "none"} />
+                  None yet
+                </label>
+                <label>
+                  <input name="wearableSource" type="radio" value="whoop" defaultChecked={setupSelections.wearableSource === "whoop"} />
+                  WHOOP
+                </label>
+                <label>
+                  <input name="wearableSource" type="radio" value="oura" defaultChecked={setupSelections.wearableSource === "oura"} />
+                  Oura
+                </label>
+                <label>
+                  <input name="wearableSource" type="radio" value="garmin" defaultChecked={setupSelections.wearableSource === "garmin"} />
+                  Garmin
+                </label>
+              </fieldset>
+
+              <fieldset>
+                <legend>Workout data</legend>
+                <label>
+                  <input name="trainingSource" type="radio" value="none" defaultChecked={setupSelections.trainingSource === "none"} />
+                  No workout tracking
+                </label>
+                <label>
+                  <input name="trainingSource" type="radio" value="manual" defaultChecked={setupSelections.trainingSource === "manual"} />
+                  Manually entering your data
+                </label>
+                <label>
+                  <input name="trainingSource" type="radio" value="hevy" defaultChecked={setupSelections.trainingSource === "hevy"} />
+                  Hevy Pro API sync
+                </label>
+              </fieldset>
+
+              <button type="submit">Save setup</button>
+            </form>
+          </details>
         </Panel>
 
         <Panel title="Connected Apps" className="settings-panel span-12">
@@ -825,6 +893,36 @@ export default async function SettingsPage({
                 ))}
                 {!waitlistEntries.length ? <p className="muted">No waitlist requests yet.</p> : null}
               </div>
+            </Panel>
+
+            <Panel title="Shared GPT Setup" className="span-5 settings-panel" meta={<StatusPill>Onboarding</StatusPill>}>
+              <p className="muted">
+                FitOS uses this GPT link and OAuth client when a new user activates the AI coach during onboarding.
+              </p>
+              <form className="form-stack" action={saveSharedGptConfigAction}>
+                <label>
+                  Shared GPT URL
+                  <input
+                    name="sharedGptUrl"
+                    defaultValue={sharedGptConfig.sharedGptUrl}
+                    placeholder="https://chatgpt.com/g/..."
+                  />
+                </label>
+                <label>
+                  OAuth client
+                  <select name="sharedGptClientId" defaultValue={sharedGptConfig.sharedGptClientId}>
+                    <option value="">Newest active OAuth client</option>
+                    {oauthClients
+                      .filter((client) => !client.revokedAt)
+                      .map((client) => (
+                        <option key={client.id} value={client.clientId}>
+                          {client.name} ({client.clientId})
+                        </option>
+                      ))}
+                  </select>
+                </label>
+                <button type="submit">Save Shared GPT Setup</button>
+              </form>
             </Panel>
 
             <Panel title="OAuth Clients" className="span-5 settings-panel" meta={<StatusPill>{oauthClients.filter((client) => !client.revokedAt).length} active</StatusPill>}>

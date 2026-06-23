@@ -55,8 +55,7 @@ export default async function LoginPage({
       <div className="login-orb" aria-hidden="true" />
       <form action={login} className="login-card">
         <div className="login-brand-lockup">
-          <img src="/brand/fitos-mark.svg" alt="" aria-hidden="true" />
-          <h1>FitOS</h1>
+          <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
         </div>
         <p>Sign in to your personal fitness operating system for training, nutrition, recovery, and bodyweight decisions.</p>
         <div className="form-stack">

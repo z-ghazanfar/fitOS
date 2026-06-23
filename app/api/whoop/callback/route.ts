@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { getSessionUser, hasCompletedOnboarding } from "@/lib/auth/session";
 import { exchangeWhoopCode } from "@/lib/integrations/whoop";
 
 export async function GET(request: NextRequest) {
@@ -21,5 +21,5 @@ export async function GET(request: NextRequest) {
 
   await exchangeWhoopCode(user.id, code);
   cookieStore.delete("whoop_oauth_state");
-  return NextResponse.redirect(new URL("/", request.url));
+  return NextResponse.redirect(new URL(hasCompletedOnboarding(user) ? "/" : "/onboarding", request.url));
 }

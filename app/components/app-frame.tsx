@@ -30,7 +30,7 @@ export async function AppFrame({ active, children }: { active: string; children:
     <main className="app-shell">
       <aside className="sidebar">
         <Link className="brand-lockup" href="/" aria-label="FitOS overview">
-          <img src="/brand/fitos-lockup-no-subtext.svg" alt="FitOS" />
+          <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
         </Link>
         <nav className="side-nav" aria-label="Primary navigation">
           {visibleNavItems.map((item) => (
@@ -54,7 +54,7 @@ export async function AppFrame({ active, children }: { active: string; children:
       <section className="main-surface">
         <header className="mobile-topbar">
           <Link href="/" className="mobile-brand" aria-label="FitOS overview">
-            <img src="/brand/fitos-wordmark.svg" alt="FitOS" />
+            <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
           </Link>
           <span>{activeItem?.label ?? "Command"}</span>
         </header>

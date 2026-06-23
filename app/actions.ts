@@ -19,22 +19,16 @@ import { syncWhoopBodyMeasurement, syncWhoopRecentDailyMetrics } from "@/lib/int
 import { prisma } from "@/lib/prisma";
 import { lbToKg, yyyyMmDd } from "@/lib/dates";
 import { nutritionDateFromKey, nutritionDateKey, setDailyNutritionTotal } from "@/lib/nutrition";
+import {
+  modulesFromOnboarding,
+  normalizeTrainingSource,
+  normalizeUseCases,
+  normalizeWearableSource,
+  saveSharedGptConfig,
+} from "@/lib/onboarding";
 
 const sharedGptScopes = oauthScopes.filter((scope) => scope !== "weight:write");
-const validOnboardingModules = new Set([
-  "nutrition",
-  "coach",
-  "training",
-  "manual_training",
-  "recovery",
-  "hevy",
-  "apple_health",
-  "apple_watch",
-  "whoop",
-  "oura",
-  "garmin",
-  "onboarding_complete",
-]);
+const validOnboardingUseCases = new Set(["nutrition", "training", "recovery", "coach"]);
 
 function syncMessage(params: Record<string, string | number>) {
   return `/?${new URLSearchParams(
@@ -204,47 +198,51 @@ export async function saveHevyKeyAction(formData: FormData) {
 
 export async function saveOnboardingPreferencesAction(formData: FormData) {
   const user = await requireUser();
-  const selectedModules = formData
-    .getAll("modules")
-    .map((value) => String(value))
-    .filter((value) => validOnboardingModules.has(value));
-  const moduleSet = new Set(selectedModules);
-  const trainingSource = String(formData.get("trainingSource") ?? "none");
-  const wearableSource = String(formData.get("wearableSource") ?? "none");
+  const useCases = normalizeUseCases(
+    formData
+      .getAll("modules")
+      .map((value) => String(value))
+      .filter((value) => validOnboardingUseCases.has(value)),
+  );
+  const trainingSource = normalizeTrainingSource(formData.get("trainingSource"));
+  const wearableSource = normalizeWearableSource(formData.get("wearableSource"));
+  const preservedModules = user.enabledModules.filter((module) => module === "apple_health" || module === "apple_watch");
+  const enabledModules = Array.from(new Set([
+    ...modulesFromOnboarding({
+      useCases,
+      wearableSource,
+      trainingSource,
+      completed: true,
+    }),
+    ...preservedModules,
+  ])).sort();
   const unitSystem = String(formData.get("unitSystem") ?? user.unitSystem) === "metric" ? "metric" : "imperial";
   const timezone = String(formData.get("timezone") ?? user.timezone ?? "America/New_York").trim() || "America/New_York";
   const returnTo = safeSettingsReturn(formData.get("returnTo"));
 
-  moduleSet.add("coach");
-  moduleSet.add("onboarding_complete");
-
-  if (trainingSource === "hevy") {
-    moduleSet.add("training");
-    moduleSet.add("hevy");
-  } else if (trainingSource === "manual") {
-    moduleSet.add("training");
-    moduleSet.add("manual_training");
-  }
-
-  if (wearableSource === "apple_health") {
-    moduleSet.add("recovery");
-    moduleSet.add("apple_health");
-    moduleSet.add("apple_watch");
-  } else if (wearableSource === "whoop" || wearableSource === "oura" || wearableSource === "garmin") {
-    moduleSet.add("recovery");
-    moduleSet.add(wearableSource);
-  }
-
   await prisma.user.update({
     where: { id: user.id },
     data: {
-      enabledModules: Array.from(moduleSet).sort(),
+      enabledModules,
       timezone,
       unitSystem,
     },
   });
 
   redirect(`${returnTo}?notice=Setup%20preferences%20saved.`);
+}
+
+export async function saveSharedGptConfigAction(formData: FormData) {
+  await requireOwner();
+  const sharedGptUrl = String(formData.get("sharedGptUrl") ?? "").trim();
+  const sharedGptClientId = String(formData.get("sharedGptClientId") ?? "").trim();
+
+  if (sharedGptUrl && !sharedGptUrl.startsWith("https://chatgpt.com/g/") && !sharedGptUrl.startsWith("https://chat.openai.com/g/")) {
+    redirect("/settings?error=Shared%20GPT%20URL%20must%20be%20a%20ChatGPT%20GPT%20URL.");
+  }
+
+  await saveSharedGptConfig({ sharedGptUrl, sharedGptClientId });
+  redirect("/settings?notice=Shared%20GPT%20setup%20saved.");
 }
 
 export async function saveCoachProfileAction(formData: FormData) {

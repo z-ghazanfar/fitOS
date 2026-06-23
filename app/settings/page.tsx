@@ -716,8 +716,7 @@ export default async function SettingsPage({
           </Panel>
         ) : null}
 
-        {usesAppleHealth ? (
-          <Panel title="Apple Health Shortcut Tokens" className="span-12 settings-panel">
+        <Panel title="Apple Health Shortcut Tokens" className="span-12 settings-panel">
             <div className="settings-row">
               <div className="settings-row-main">
                 <span className="material-symbols-outlined" aria-hidden="true">key</span>
@@ -748,7 +747,6 @@ export default async function SettingsPage({
               {!shortcutTokens.length ? <p className="muted">No shortcut tokens yet.</p> : null}
             </div>
           </Panel>
-        ) : null}
 
         <form className="panel-card form-stack settings-panel span-8" action={saveCoachProfileAction}>
           <div className="section-title">

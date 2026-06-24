@@ -115,6 +115,98 @@ export async function disableUserAction(formData: FormData) {
   redirect("/settings?notice=User%20disabled.");
 }
 
+export async function scheduleUserDeletionAction(formData: FormData) {
+  const owner = await requireOwner();
+  const userId = String(formData.get("userId") ?? "");
+  if (!userId || userId === owner.id) {
+    redirect("/settings?error=You%20cannot%20delete%20that%20user.");
+  }
+
+  const now = new Date();
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      disabledAt: now,
+      deletionRequestedAt: now,
+      deletionScheduledFor: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+    },
+  });
+
+  redirect("/settings?notice=User%20scheduled%20for%20deletion.%20Data%20is%20retained%20for%2030%20days.");
+}
+
+export async function restoreUserAction(formData: FormData) {
+  const owner = await requireOwner();
+  const userId = String(formData.get("userId") ?? "");
+  if (userId && userId !== owner.id) {
+    await prisma.user.update({
+      where: { id: userId },
+      data: {
+        disabledAt: null,
+        deletionRequestedAt: null,
+        deletionScheduledFor: null,
+      },
+    });
+  }
+  redirect("/settings?notice=User%20restored.");
+}
+
+export async function approveWaitlistEntryAction(formData: FormData) {
+  await requireOwner();
+  const entryId = String(formData.get("entryId") ?? "");
+  if (!entryId) {
+    redirect("/settings?error=Waitlist%20request%20not%20found.");
+  }
+
+  const entry = await prisma.waitlistEntry.findUnique({ where: { id: entryId } });
+  if (!entry) {
+    redirect("/settings?error=Waitlist%20request%20not%20found.");
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email: entry.email } });
+  if (existing && !existing.disabledAt && !existing.deletionScheduledFor) {
+    await prisma.waitlistEntry.update({
+      where: { id: entry.id },
+      data: { status: "approved" },
+    });
+    redirect("/settings?notice=Waitlist%20request%20approved.%20User%20already%20exists.");
+  }
+
+  const password = randomTemporaryPassword();
+  const user = existing
+    ? await prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        displayName: existing.displayName || entry.displayName,
+        passwordHash: await hashPassword(password),
+        disabledAt: null,
+        deletionRequestedAt: null,
+        deletionScheduledFor: null,
+      },
+    })
+    : await prisma.user.create({
+      data: {
+        email: entry.email,
+        displayName: entry.displayName,
+        role: "member",
+        passwordHash: await hashPassword(password),
+      },
+    });
+
+  await prisma.waitlistEntry.update({
+    where: { id: entry.id },
+    data: { status: "approved" },
+  });
+
+  await setSettingsSecretFlash({
+    type: "user-password",
+    email: user.email,
+    secret: password,
+  });
+
+  redirect("/settings?notice=Waitlist%20request%20approved.");
+}
+
 export async function createOAuthClientAction(formData: FormData) {
   await requireOwner();
   const name = String(formData.get("name") ?? "FitOS Shared GPT").trim() || "FitOS Shared GPT";

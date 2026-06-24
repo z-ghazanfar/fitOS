@@ -6,6 +6,7 @@ import { requireOnboardedUser } from "@/lib/auth/session";
 import { oauthScopes } from "@/lib/auth/oauth";
 import { prisma } from "@/lib/prisma";
 import {
+  approveWaitlistEntryAction,
   createOAuthClientAction,
   createUserAction,
   disableUserAction,
@@ -18,6 +19,8 @@ import {
   saveHevyKeyAction,
   saveOnboardingPreferencesAction,
   saveSharedGptConfigAction,
+  restoreUserAction,
+  scheduleUserDeletionAction,
 } from "@/app/actions";
 import { AppFrame } from "@/app/components/app-frame";
 import { CommandHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
@@ -980,21 +983,51 @@ export default async function SettingsPage({
               </form>
 
               <div className="table-list">
-                {users.map((account) => (
-                  <div className="compact-row" key={account.id}>
-                    <span>
-                      {account.displayName || account.email}
-                      <small className="muted"> {account.role}</small>
-                    </span>
-                    <b className={account.disabledAt ? "danger-text" : "secondary-text"}>{account.disabledAt ? "disabled" : "active"}</b>
-                    {account.id !== user.id && !account.disabledAt ? (
-                      <form action={disableUserAction}>
-                        <input name="userId" type="hidden" value={account.id} />
-                        <button className="warning" type="submit">Disable</button>
-                      </form>
-                    ) : null}
-                  </div>
-                ))}
+                {users.map((account) => {
+                  const deletionPending = Boolean(account.deletionScheduledFor);
+                  const canManage = account.id !== user.id;
+                  return (
+                    <div className="compact-row user-admin-row" key={account.id}>
+                      <span>
+                        {account.displayName || account.email}
+                        <small className="muted"> {account.role}</small>
+                        {deletionPending && account.deletionScheduledFor ? (
+                          <small className="muted user-retention-note">Data retained until {displayDateTime(account.deletionScheduledFor)}.</small>
+                        ) : null}
+                      </span>
+                      <b className={deletionPending || account.disabledAt ? "danger-text" : "secondary-text"}>
+                        {deletionPending ? "deletion pending" : account.disabledAt ? "disabled" : "active"}
+                      </b>
+                      {canManage ? (
+                        <div className="user-admin-actions">
+                          {!account.disabledAt ? (
+                            <form action={disableUserAction}>
+                              <input name="userId" type="hidden" value={account.id} />
+                              <button className="warning" type="submit">Disable</button>
+                            </form>
+                          ) : null}
+                          {deletionPending ? (
+                            <form action={restoreUserAction}>
+                              <input name="userId" type="hidden" value={account.id} />
+                              <button className="secondary" type="submit">Restore</button>
+                            </form>
+                          ) : (
+                            <details className="danger-confirm">
+                              <summary>Delete</summary>
+                              <div>
+                                <p>Disable this account now and keep its data recoverable for 30 days.</p>
+                                <form action={scheduleUserDeletionAction}>
+                                  <input name="userId" type="hidden" value={account.id} />
+                                  <button className="danger" type="submit">Confirm delete</button>
+                                </form>
+                              </div>
+                            </details>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             </Panel>
 
@@ -1009,6 +1042,12 @@ export default async function SettingsPage({
                     </span>
                     <b className="secondary-text">{entry.status}</b>
                     {entry.note ? <small className="muted waitlist-note">{entry.note}</small> : null}
+                    {entry.status === "requested" ? (
+                      <form className="waitlist-approve-form" action={approveWaitlistEntryAction}>
+                        <input name="entryId" type="hidden" value={entry.id} />
+                        <button type="submit">Approve</button>
+                      </form>
+                    ) : null}
                   </div>
                 ))}
                 {!waitlistEntries.length ? <p className="muted">No waitlist requests yet.</p> : null}

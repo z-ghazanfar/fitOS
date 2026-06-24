@@ -46,6 +46,8 @@ model User {
   proteinGoalG     Int?
   carbsGoalG       Int      @default(360)
   fatGoalG         Int      @default(80)
+  deletionRequestedAt DateTime?
+  deletionScheduledFor DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

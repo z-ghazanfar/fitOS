@@ -29,9 +29,9 @@ export default async function NutritionPage({
     orderBy: { measuredAt: "desc" },
   });
   const proteinGoal = latestWeight?.weightKg
-    ? Math.round(kgToLb(latestWeight.weightKg) * user.proteinGoalPerLb)
+    ? (user.proteinGoalG ?? Math.round(kgToLb(latestWeight.weightKg) * user.proteinGoalPerLb))
     : user.bodyWeightLb
-      ? Math.round(user.bodyWeightLb * user.proteinGoalPerLb)
+      ? (user.proteinGoalG ?? Math.round(user.bodyWeightLb * user.proteinGoalPerLb))
       : 0;
 
   const [dailyNutrition] = await Promise.all([
@@ -72,7 +72,11 @@ export default async function NutritionPage({
   return (
     <AppFrame active="nutrition">
       <CommandHeader eyebrow="Nutrition Command" title="Physiology Fueling">
-        <a className="button secondary" href="/settings">
+        <a className="button secondary" href="/settings#nutrition-targets">
+          <span className="material-symbols-outlined" aria-hidden="true">tune</span>
+          Edit Targets
+        </a>
+        <a className="button secondary" href="/settings#nutrition-import">
           <span className="material-symbols-outlined" aria-hidden="true">upload_file</span>
           Import Nutrition CSV
         </a>
@@ -98,8 +102,8 @@ export default async function NutritionPage({
         <div className="glass-card" style={{ padding: 24 }}>
           <div className="macro-stack">
             <MacroBar label="Protein" value={protein} goal={proteinGoal || 1} tone="secondary" />
-            <MacroBar label="Carbs" value={todayNutrition?.carbsG ?? 0} goal={Math.max(Math.round(user.calorieGoal * 0.48 / 4), 1)} tone="primary" />
-            <MacroBar label="Fats" value={todayNutrition?.fatG ?? 0} goal={Math.max(Math.round(user.calorieGoal * 0.24 / 9), 1)} tone="tertiary" />
+            <MacroBar label="Carbs" value={todayNutrition?.carbsG ?? 0} goal={Math.max(user.carbsGoalG, 1)} tone="primary" />
+            <MacroBar label="Fats" value={todayNutrition?.fatG ?? 0} goal={Math.max(user.fatGoalG, 1)} tone="tertiary" />
           </div>
         </div>
 

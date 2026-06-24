@@ -104,9 +104,9 @@ export default async function DashboardPage({
   const latestWhoopWeight = [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
   const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? latestWhoopWeight;
   const proteinGoal = latestWeightKg
-    ? Math.round(kgToLb(latestWeightKg) * user.proteinGoalPerLb)
+    ? (user.proteinGoalG ?? Math.round(kgToLb(latestWeightKg) * user.proteinGoalPerLb))
     : user.bodyWeightLb
-      ? Math.round(user.bodyWeightLb * user.proteinGoalPerLb)
+      ? (user.proteinGoalG ?? Math.round(user.bodyWeightLb * user.proteinGoalPerLb))
       : null;
   const todayNutrition = nutrition.find((day) => yyyyMmDd(day.date) === yyyyMmDd(today));
   const calorieProgress = ((todayNutrition?.calories ?? 0) / user.calorieGoal) * 100;

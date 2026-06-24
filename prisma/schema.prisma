@@ -37,9 +37,15 @@ model User {
   timezone         String   @default("America/New_York")
   unitSystem       String   @default("imperial")
   enabledModules   String[] @default(["nutrition", "coach", "training", "recovery"])
+  heightCm         Float?
+  age              Int?
+  activityLevel    String   @default("moderate")
   bodyWeightLb     Float?
   calorieGoal      Int      @default(3000)
   proteinGoalPerLb Float    @default(0.8)
+  proteinGoalG     Int?
+  carbsGoalG       Int      @default(360)
+  fatGoalG         Int      @default(80)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

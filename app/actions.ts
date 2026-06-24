@@ -19,6 +19,7 @@ import { syncWhoopBodyMeasurement, syncWhoopRecentDailyMetrics } from "@/lib/int
 import { prisma } from "@/lib/prisma";
 import { lbToKg, yyyyMmDd } from "@/lib/dates";
 import { nutritionDateFromKey, nutritionDateKey, setDailyNutritionTotal } from "@/lib/nutrition";
+import { estimateNutritionGoals, normalizeActivityLevel, numberFromForm } from "@/lib/nutrition-goals";
 import {
   modulesFromOnboarding,
   normalizeTrainingSource,
@@ -230,6 +231,41 @@ export async function saveOnboardingPreferencesAction(formData: FormData) {
   });
 
   redirect(`${returnTo}?notice=Setup%20preferences%20saved.`);
+}
+
+export async function saveNutritionGoalsAction(formData: FormData) {
+  const user = await requireUser();
+  const returnTo = safeSettingsReturn(formData.get("returnTo"));
+  const unitSystem = String(formData.get("unitSystem") ?? user.unitSystem) === "metric" ? "metric" : "imperial";
+  const height = numberFromForm(formData, "height");
+  const weight = numberFromForm(formData, "weight");
+  const age = numberFromForm(formData, "age");
+  const activityLevel = normalizeActivityLevel(formData.get("activityLevel"));
+  const bodyWeightLb = weight == null ? user.bodyWeightLb : unitSystem === "metric" ? weight * 2.2046226218 : weight;
+  const heightCm = height == null ? user.heightCm : unitSystem === "metric" ? height : height * 2.54;
+  const estimated = estimateNutritionGoals({ weightLb: bodyWeightLb, age, activityLevel });
+  const calorieGoal = numberFromForm(formData, "calorieGoal") ?? estimated.calorieGoal;
+  const proteinGoalG = numberFromForm(formData, "proteinGoalG") ?? estimated.proteinGoalG;
+  const carbsGoalG = numberFromForm(formData, "carbsGoalG") ?? estimated.carbsGoalG;
+  const fatGoalG = numberFromForm(formData, "fatGoalG") ?? estimated.fatGoalG;
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      unitSystem,
+      heightCm,
+      age: age == null ? null : Math.min(Math.max(Math.round(age), 13), 100),
+      activityLevel,
+      bodyWeightLb,
+      calorieGoal: Math.min(Math.max(Math.round(calorieGoal), 800), 8000),
+      proteinGoalG: Math.min(Math.max(Math.round(proteinGoalG), 20), 500),
+      proteinGoalPerLb: bodyWeightLb && bodyWeightLb > 0 ? Math.min(Math.max(proteinGoalG / bodyWeightLb, 0.25), 2.5) : user.proteinGoalPerLb,
+      carbsGoalG: Math.min(Math.max(Math.round(carbsGoalG), 0), 1200),
+      fatGoalG: Math.min(Math.max(Math.round(fatGoalG), 10), 400),
+    },
+  });
+
+  redirect(`${returnTo}?notice=Nutrition%20targets%20saved.`);
 }
 
 export async function saveSharedGptConfigAction(formData: FormData) {

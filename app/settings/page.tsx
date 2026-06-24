@@ -11,6 +11,7 @@ import {
   disableUserAction,
   importNutritionCsvAction,
   importWeightCsvAction,
+  saveNutritionGoalsAction,
   revokeOAuthClientAction,
   rotateOAuthClientSecretAction,
   saveCoachProfileAction,
@@ -22,6 +23,7 @@ import { AppFrame } from "@/app/components/app-frame";
 import { CommandHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { displayDateTime } from "@/lib/dates";
 import { getSharedGptConfig, onboardingSelectionsFromModules } from "@/lib/onboarding";
+import { activityOptions } from "@/lib/nutrition-goals";
 
 function sharedGptActionSchema(baseUrl: string) {
   const actionBaseUrl = baseUrl.startsWith("https://")
@@ -101,6 +103,55 @@ function sharedGptActionSchema(baseUrl: string) {
                   },
                 },
               },
+              "401": { description: "OAuth sign-in required." },
+            },
+          },
+        },
+        "/api/actions/nutrition/goals": {
+          get: {
+            operationId: "getNutritionGoals",
+            summary: "Get the signed-in user's metrics and nutrition goals.",
+            description:
+              "Use this before suggesting target changes. Returns stored height, body weight, age, activity level, calorie goal, protein goal, carb goal, and fat goal.",
+            security: oauthSecurity,
+            "x-openai-isConsequential": false,
+            responses: {
+              "200": {
+                description: "Nutrition goals returned.",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/NutritionGoalsResponse" },
+                  },
+                },
+              },
+              "401": { description: "OAuth sign-in required." },
+            },
+          },
+          put: {
+            operationId: "updateNutritionGoals",
+            summary: "Update the signed-in user's metrics and nutrition goals.",
+            description:
+              "Use after discussing the change with the user. Set estimateFromMetrics to true when the user provides height, weight, age, and activity level and wants FitOS to calculate a starting calorie and macro target.",
+            security: oauthSecurity,
+            "x-openai-isConsequential": true,
+            requestBody: {
+              required: true,
+              content: {
+                "application/json": {
+                  schema: { $ref: "#/components/schemas/NutritionGoalsUpdateRequest" },
+                },
+              },
+            },
+            responses: {
+              "200": {
+                description: "Nutrition goals updated.",
+                content: {
+                  "application/json": {
+                    schema: { $ref: "#/components/schemas/NutritionGoalsResponse" },
+                  },
+                },
+              },
+              "400": { description: "Invalid update payload." },
               "401": { description: "OAuth sign-in required." },
             },
           },
@@ -337,6 +388,51 @@ function sharedGptActionSchema(baseUrl: string) {
             },
             additionalProperties: true,
           },
+          NutritionGoalsUpdateRequest: {
+            type: "object",
+            properties: {
+              heightCm: { type: ["number", "null"], minimum: 1, maximum: 260 },
+              bodyWeightLb: { type: ["number", "null"], minimum: 1, maximum: 800 },
+              age: { type: ["integer", "null"], minimum: 13, maximum: 100 },
+              activityLevel: { type: "string", enum: ["sedentary", "light", "moderate", "active", "athlete"] },
+              calorieGoal: { type: "integer", minimum: 800, maximum: 8000 },
+              proteinGoalG: { type: "integer", minimum: 20, maximum: 500 },
+              carbsGoalG: { type: "integer", minimum: 0, maximum: 1200 },
+              fatGoalG: { type: "integer", minimum: 10, maximum: 400 },
+              estimateFromMetrics: {
+                type: "boolean",
+                description: "When true, FitOS calculates calorie, protein, carb, and fat goals from the supplied or stored metrics.",
+              },
+            },
+            additionalProperties: false,
+          },
+          NutritionGoalsResponse: {
+            type: "object",
+            properties: {
+              ok: { type: "boolean" },
+              profile: {
+                type: "object",
+                properties: {
+                  heightCm: { type: ["number", "null"] },
+                  bodyWeightLb: { type: ["number", "null"] },
+                  age: { type: ["integer", "null"] },
+                  activityLevel: { type: "string" },
+                },
+                additionalProperties: true,
+              },
+              goals: {
+                type: "object",
+                properties: {
+                  calorieGoal: { type: "integer" },
+                  proteinGoalG: { type: "integer" },
+                  carbsGoalG: { type: "integer" },
+                  fatGoalG: { type: "integer" },
+                },
+                additionalProperties: true,
+              },
+            },
+            additionalProperties: true,
+          },
           CoachProfileUpdateRequest: {
             type: "object",
             required: ["changeReason"],
@@ -457,6 +553,9 @@ export default async function SettingsPage({
   const usesGarmin = modules.has("garmin");
   const usesRecovery = modules.has("recovery") || usesWhoop || usesAppleHealth || usesOura || usesGarmin;
   const usesWeightImport = usesNutrition || usesTraining || usesRecovery;
+  const weightValue = user.bodyWeightLb == null ? "" : user.unitSystem === "metric" ? (user.bodyWeightLb / 2.2046226218).toFixed(1) : user.bodyWeightLb.toFixed(1);
+  const heightValue = user.heightCm == null ? "" : user.unitSystem === "metric" ? user.heightCm.toFixed(0) : (user.heightCm / 2.54).toFixed(0);
+  const proteinGoal = user.proteinGoalG ?? (user.bodyWeightLb ? Math.round(user.bodyWeightLb * user.proteinGoalPerLb) : "");
 
   return (
     <AppFrame active="settings">
@@ -562,6 +661,64 @@ export default async function SettingsPage({
             </form>
           </details>
         </Panel>
+
+        {usesNutrition ? (
+          <form id="nutrition-targets" className="panel-card form-stack settings-panel span-12" action={saveNutritionGoalsAction}>
+            <input name="returnTo" type="hidden" value="/settings" />
+            <input name="unitSystem" type="hidden" value={user.unitSystem} />
+            <div className="section-title">
+              <div>
+                <p className="eyebrow">Personal Targets</p>
+                <h2>Nutrition Goals</h2>
+              </div>
+              <StatusPill tone="good">GPT editable</StatusPill>
+            </div>
+            <p className="muted">
+              These numbers drive the dashboard, nutrition tab, and the shared FitOS Coach action. Change them manually here or ask the GPT to update them from your metrics.
+            </p>
+            <div className="target-form-grid">
+              <label>
+                Height ({user.unitSystem === "metric" ? "cm" : "in"})
+                <input name="height" type="number" min="1" step="0.1" defaultValue={heightValue} />
+              </label>
+              <label>
+                Weight ({user.unitSystem === "metric" ? "kg" : "lb"})
+                <input name="weight" type="number" min="1" step="0.1" defaultValue={weightValue} />
+              </label>
+              <label>
+                Age
+                <input name="age" type="number" min="13" max="100" defaultValue={user.age ?? ""} />
+              </label>
+              <label>
+                Activity level
+                <select name="activityLevel" defaultValue={user.activityLevel || "moderate"}>
+                  {activityOptions.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="target-form-grid macro-target-grid">
+              <label>
+                Calories
+                <input name="calorieGoal" type="number" min="800" max="8000" step="1" defaultValue={user.calorieGoal} required />
+              </label>
+              <label>
+                Protein (g)
+                <input name="proteinGoalG" type="number" min="20" max="500" step="1" defaultValue={proteinGoal} required />
+              </label>
+              <label>
+                Carbs (g)
+                <input name="carbsGoalG" type="number" min="0" max="1200" step="1" defaultValue={user.carbsGoalG} required />
+              </label>
+              <label>
+                Fat (g)
+                <input name="fatGoalG" type="number" min="10" max="400" step="1" defaultValue={user.fatGoalG} required />
+              </label>
+            </div>
+            <button type="submit">Save Nutrition Goals</button>
+          </form>
+        ) : null}
 
         <Panel title="Connected Apps" className="settings-panel span-12">
           <div className="settings-list">

@@ -19,6 +19,12 @@ export default async function OnboardingPage({
       userName={user.displayName || user.email}
       userUnitSystem={user.unitSystem}
       userTimezone={user.timezone}
+      initialMetrics={{
+        heightCm: user.heightCm,
+        bodyWeightLb: user.bodyWeightLb,
+        age: user.age,
+        activityLevel: user.activityLevel,
+      }}
       startInSetup={params.phase === "setup"}
     />
   );

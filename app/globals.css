@@ -2565,6 +2565,17 @@ label {
   min-width: min(420px, 100%);
 }
 
+.target-form-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.macro-target-grid input {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 800;
+}
+
 .import-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -2735,7 +2746,7 @@ label {
 .onboarding-experience {
   position: relative;
   min-height: 100vh;
-  overflow: hidden;
+  overflow-x: hidden;
   color: var(--landing-ink);
   background:
     radial-gradient(ellipse 70% 45% at 50% 34%, rgba(158, 207, 150, 0.075), transparent 62%),
@@ -3197,10 +3208,69 @@ label {
 }
 
 .onboarding-choice-grid,
+.onboarding-metrics-panel,
 .onboarding-review,
 .setup-task {
   position: relative;
   z-index: 1;
+}
+
+.onboarding-metrics-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.onboarding-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.onboarding-metrics-grid label {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(242, 236, 224, 0.12);
+  border-radius: 10px;
+  color: var(--landing-muted);
+  background: rgba(6, 7, 5, 0.46);
+  font-family: "Geist", ui-sans-serif, system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.onboarding-metrics-grid input,
+.onboarding-metrics-grid select {
+  border-color: rgba(242, 236, 224, 0.14);
+  color: var(--landing-ink);
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.onboarding-target-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.onboarding-target-preview span {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  border: 1px solid rgba(158, 207, 150, 0.28);
+  border-radius: 10px;
+  background: rgba(158, 207, 150, 0.07);
+}
+
+.onboarding-target-preview small {
+  color: var(--landing-muted);
+  font-size: 12px;
+}
+
+.onboarding-target-preview strong {
+  color: var(--landing-ink);
+  font-size: 24px;
+  line-height: 1;
 }
 
 .onboarding-choice {
@@ -4066,18 +4136,24 @@ code {
   .choice-grid,
   .choice-grid.training,
   .choice-grid.wearable,
-  .import-grid {
+  .import-grid,
+  .target-form-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .onboarding-topbar {
     left: 18px;
     right: 18px;
+    width: auto;
+    transform: none;
   }
 
   .onboarding-stage {
     grid-template-columns: 1fr;
-    padding: 112px 18px 104px;
+    width: 100%;
+    min-height: auto;
+    padding: 112px 18px 118px;
+    gap: 24px;
   }
 
   .onboarding-card-deck,
@@ -4143,8 +4219,11 @@ code {
   .choice-grid.training,
   .choice-grid.wearable,
   .onboarding-choice-grid,
+  .onboarding-metrics-grid,
+  .onboarding-target-preview,
   .compact-setup-form fieldset,
-  .import-grid {
+  .import-grid,
+  .target-form-grid {
     grid-template-columns: 1fr;
   }
 
@@ -4167,9 +4246,38 @@ code {
     font-size: 34px;
   }
 
+  .onboarding-context p:not(.eyebrow),
+  .onboarding-loading p:not(.eyebrow) {
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  .onboarding-card-deck,
+  .setup-checklist {
+    min-height: 0;
+    padding: 14px;
+  }
+
+  .onboarding-choice,
+  .logo-choice,
+  .capability-choice {
+    min-height: 0;
+    padding: 18px;
+  }
+
+  .onboarding-logo-lockup {
+    min-height: 64px;
+    margin-bottom: 8px;
+  }
+
+  .onboarding-logo-lockup img {
+    max-height: 52px;
+  }
+
   .onboarding-controls {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    bottom: 14px;
   }
 
   .onboarding-controls button {

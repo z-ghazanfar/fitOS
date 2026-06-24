@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { OnboardingTrainingSource, OnboardingUseCase, OnboardingWearableSource } from "@/lib/onboarding";
+import { activityOptions, estimateNutritionGoals, normalizeActivityLevel } from "@/lib/nutrition-goals";
 
 type SetupStatus = {
   sharedGptUrl: string;
@@ -15,6 +16,13 @@ type Selections = {
   useCases: OnboardingUseCase[];
   wearableSource: OnboardingWearableSource;
   trainingSource: OnboardingTrainingSource;
+};
+
+type UserMetrics = {
+  heightCm: number | null;
+  bodyWeightLb: number | null;
+  age: number | null;
+  activityLevel: string | null;
 };
 
 type Phase = "questions" | "loading" | "setup";
@@ -136,27 +144,34 @@ function clampUseCases(
 function stepCopy(step: number) {
   if (step === 0) {
     return {
-      eyebrow: "Step 1 of 4",
+      eyebrow: "Step 1 of 5",
       title: "What wearable do you use?",
       body: "Choose the health source you actually use. Recovery features only appear when a supported wearable is connected.",
     };
   }
   if (step === 1) {
     return {
-      eyebrow: "Step 2 of 4",
+      eyebrow: "Step 2 of 5",
       title: "How will FitOS get your workouts?",
       body: "Use Hevy Pro for automatic sync, enter workouts yourself, or skip training data for now.",
     };
   }
   if (step === 2) {
     return {
-      eyebrow: "Step 3 of 4",
+      eyebrow: "Step 3 of 5",
+      title: "Set your starting targets.",
+      body: "Add your current metrics and activity level so FitOS can create useful calorie and macro goals before your first GPT coaching session.",
+    };
+  }
+  if (step === 3) {
+    return {
+      eyebrow: "Step 4 of 5",
       title: "Choose your FitOS features.",
       body: "Your answers decide what appears in the app. Anything unavailable is shown clearly.",
     };
   }
   return {
-    eyebrow: "Step 4 of 4",
+    eyebrow: "Step 5 of 5",
     title: "Let’s build your FitOS.",
     body: "Review what will be included and what still needs a connection before you start.",
   };
@@ -165,12 +180,14 @@ function stepCopy(step: number) {
 export function OnboardingExperience({
   initialSelections,
   initialStatus,
+  initialMetrics,
   userUnitSystem,
   userTimezone,
   startInSetup = false,
 }: {
   initialSelections: Selections;
   initialStatus: SetupStatus;
+  initialMetrics: UserMetrics;
   userName: string;
   userUnitSystem: string;
   userTimezone: string;
@@ -189,9 +206,19 @@ export function OnboardingExperience({
   const [hevyError, setHevyError] = useState("");
   const [completeError, setCompleteError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [height, setHeight] = useState(() => {
+    if (!initialMetrics.heightCm) return "";
+    return userUnitSystem === "metric" ? initialMetrics.heightCm.toFixed(0) : (initialMetrics.heightCm / 2.54).toFixed(0);
+  });
+  const [weight, setWeight] = useState(() => {
+    if (!initialMetrics.bodyWeightLb) return "";
+    return userUnitSystem === "metric" ? (initialMetrics.bodyWeightLb / 2.2046226218).toFixed(1) : initialMetrics.bodyWeightLb.toFixed(1);
+  });
+  const [age, setAge] = useState(initialMetrics.age ? String(initialMetrics.age) : "");
+  const [activityLevel, setActivityLevel] = useState(normalizeActivityLevel(initialMetrics.activityLevel));
   const timezone = useBrowserTimezone(userTimezone);
 
-  const steps = ["Source", "Workout data", "Capabilities", "Review"];
+  const steps = ["Source", "Workout data", "Metrics", "Capabilities", "Review"];
   const progressPercent = phase === "setup" ? 100 : phase === "loading" ? 90 : Math.round((step / steps.length) * 100);
   const selectedWearable = wearableOptions.find((option) => option.value === wearableSource) ?? wearableOptions[0];
   const selectedTraining = trainingOptions.find((option) => option.value === trainingSource) ?? trainingOptions[2];
@@ -199,6 +226,12 @@ export function OnboardingExperience({
   const needsHevy = trainingSource === "hevy";
   const needsGpt = useCases.includes("coach");
   const copy = stepCopy(step);
+  const weightLb = Number(weight) > 0 ? (userUnitSystem === "metric" ? Number(weight) * 2.2046226218 : Number(weight)) : null;
+  const estimatedGoals = estimateNutritionGoals({
+    weightLb,
+    age: Number(age) > 0 ? Number(age) : null,
+    activityLevel,
+  });
 
   const setupTasks = useMemo(() => {
     const tasks: Array<{
@@ -317,6 +350,12 @@ export function OnboardingExperience({
         trainingSource,
         timezone,
         unitSystem: userUnitSystem || "imperial",
+        metrics: {
+          height: height ? Number(height) : null,
+          weight: weight ? Number(weight) : null,
+          age: age ? Number(age) : null,
+          activityLevel,
+        },
       }),
     });
 
@@ -464,6 +503,51 @@ export function OnboardingExperience({
             ) : null}
 
             {step === 2 ? (
+              <div className="onboarding-metrics-panel">
+                <div className="onboarding-metrics-grid">
+                  <label>
+                    Height ({userUnitSystem === "metric" ? "cm" : "in"})
+                    <input value={height} onChange={(event) => setHeight(event.target.value)} inputMode="decimal" type="number" min="1" step="0.1" />
+                  </label>
+                  <label>
+                    Weight ({userUnitSystem === "metric" ? "kg" : "lb"})
+                    <input value={weight} onChange={(event) => setWeight(event.target.value)} inputMode="decimal" type="number" min="1" step="0.1" />
+                  </label>
+                  <label>
+                    Age
+                    <input value={age} onChange={(event) => setAge(event.target.value)} inputMode="numeric" type="number" min="13" max="100" />
+                  </label>
+                  <label>
+                    Activity
+                    <select value={activityLevel} onChange={(event) => setActivityLevel(normalizeActivityLevel(event.target.value))}>
+                      {activityOptions.map((option) => (
+                        <option key={option.value} value={option.value}>{option.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="onboarding-target-preview">
+                  <span>
+                    <small>Calories</small>
+                    <strong>{estimatedGoals.calorieGoal.toLocaleString()}</strong>
+                  </span>
+                  <span>
+                    <small>Protein</small>
+                    <strong>{estimatedGoals.proteinGoalG}g</strong>
+                  </span>
+                  <span>
+                    <small>Carbs</small>
+                    <strong>{estimatedGoals.carbsGoalG}g</strong>
+                  </span>
+                  <span>
+                    <small>Fat</small>
+                    <strong>{estimatedGoals.fatGoalG}g</strong>
+                  </span>
+                </div>
+              </div>
+            ) : null}
+
+            {step === 3 ? (
               <div className="onboarding-choice-grid">
                 {useCaseOptions.map((option) => {
                   const blocker = capabilityBlocker(option.value, wearableSource, trainingSource);
@@ -487,12 +571,20 @@ export function OnboardingExperience({
               </div>
             ) : null}
 
-            {step === 3 ? (
+            {step === 4 ? (
               <div className="onboarding-review capability-review">
                 <div className="review-headline">
                   <small>Based on your answers</small>
                   <strong>Your FitOS setup will include these features.</strong>
                 </div>
+                <article className="review-capability enabled">
+                  <span className="review-capability-status" aria-hidden="true" />
+                  <div>
+                    <small>Starting target</small>
+                    <strong>{estimatedGoals.calorieGoal.toLocaleString()} kcal / {estimatedGoals.proteinGoalG}g protein</strong>
+                    <p>{estimatedGoals.carbsGoalG}g carbs and {estimatedGoals.fatGoalG}g fat. You or the GPT can refine this later.</p>
+                  </div>
+                </article>
                 {capabilityPlan.map((item) => (
                   <article className={cx("review-capability", item.enabled && "enabled", !item.available && "disabled")} key={item.value}>
                     <span className="review-capability-status" aria-hidden="true" />

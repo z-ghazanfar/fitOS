@@ -1,6 +1,7 @@
 import { IntegrationProvider } from "@prisma/client";
 import { getOrCreateCoachProfile } from "@/lib/ai/coach-profile";
 import { addUtcDays, kgToLb, localDateKey, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { nutritionGoalsFromUser } from "@/lib/nutrition-goals";
 import { prisma } from "@/lib/prisma";
 
 const allowedWindows = [7, 14, 30, 60, 90] as const;
@@ -177,7 +178,7 @@ export async function getAiSnapshot(userId: string) {
     await Promise.all([
       prisma.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { calorieGoal: true, proteinGoalPerLb: true, bodyWeightLb: true },
+        select: { calorieGoal: true, proteinGoalPerLb: true, proteinGoalG: true, carbsGoalG: true, fatGoalG: true, bodyWeightLb: true, heightCm: true, age: true, activityLevel: true },
       }),
       connectedProviders(userId),
       freshness(userId),
@@ -202,9 +203,13 @@ export async function getAiSnapshot(userId: string) {
     dataFreshness,
     connectedProviders: providers,
     profile: {
+      heightCm: user.heightCm,
+      age: user.age,
+      activityLevel: user.activityLevel,
+      bodyWeightLb: user.bodyWeightLb,
       calorieGoal: user.calorieGoal,
       proteinGoalPerLb: user.proteinGoalPerLb,
-      bodyWeightLb: user.bodyWeightLb,
+      goals: nutritionGoalsFromUser(user),
     },
     latest: {
       whoop: latestWhoop ? metricPoint(latestWhoop) : null,
@@ -463,7 +468,7 @@ export async function getAiCoachReport(userId: string, windowDays: number) {
     getOrCreateCoachProfile(userId),
     prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { calorieGoal: true, proteinGoalPerLb: true, bodyWeightLb: true },
+      select: { calorieGoal: true, proteinGoalPerLb: true, proteinGoalG: true, carbsGoalG: true, fatGoalG: true, bodyWeightLb: true },
     }),
     getAiProgression(userId, windowDays),
     getAiRecoveryTraining(userId, windowDays),
@@ -473,8 +478,7 @@ export async function getAiCoachReport(userId: string, windowDays: number) {
     }),
   ]);
 
-  const proteinGoal =
-    user.bodyWeightLb == null ? null : Math.round(user.bodyWeightLb * user.proteinGoalPerLb);
+  const goals = nutritionGoalsFromUser(user);
   const firstWeight = weights[0];
   const latestWeight = weights.at(-1);
   const bodyWeightDeltaLb =
@@ -500,8 +504,10 @@ export async function getAiCoachReport(userId: string, windowDays: number) {
       exercises: progression.exercises.slice(0, 15),
     },
     nutritionAndBodyweight: {
-      calorieGoal: user.calorieGoal,
-      proteinGoal,
+      calorieGoal: goals.calorieGoal,
+      proteinGoal: goals.proteinGoalG || null,
+      carbsGoal: goals.carbsGoalG,
+      fatGoal: goals.fatGoalG,
       calories: recoveryTraining.summary.fueling.calories,
       proteinG: recoveryTraining.summary.fueling.proteinG,
       bodyWeightDeltaLb,

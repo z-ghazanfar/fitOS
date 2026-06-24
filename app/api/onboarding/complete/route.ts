@@ -12,6 +12,9 @@ export async function POST() {
   if (selections.wearableSource === "whoop" && !status.whoopConnected) {
     blockers.push("Connect WHOOP before continuing.");
   }
+  if (selections.wearableSource === "oura" && !status.ouraConnected) {
+    blockers.push("Connect Oura before continuing.");
+  }
   if (selections.trainingSource === "hevy" && !status.hevyConnected) {
     blockers.push("Save your Hevy API key before continuing.");
   }

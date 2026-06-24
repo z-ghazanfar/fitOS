@@ -27,6 +27,7 @@ import {
   normalizeWearableSource,
   saveSharedGptConfig,
 } from "@/lib/onboarding";
+import { syncOuraRecentDailyMetrics } from "@/lib/integrations/oura";
 
 const sharedGptScopes = oauthScopes.filter((scope) => scope !== "weight:write");
 const validOnboardingUseCases = new Set(["nutrition", "training", "recovery", "coach"]);
@@ -452,6 +453,20 @@ export async function runWhoopSyncAction() {
     });
   } catch (error) {
     target = syncMessage({ error: error instanceof Error ? error.message : "WHOOP sync failed." });
+  }
+  redirect(target);
+}
+
+export async function runOuraSyncAction() {
+  const user = await requireUser();
+  let target = "/";
+  try {
+    const metrics = await syncOuraRecentDailyMetrics(user.id, 180);
+    target = syncMessage({
+      notice: `Oura backfill complete: ${metrics.days} days, ${metrics.readiness} readiness records, ${metrics.dailySleeps} sleep scores.`,
+    });
+  } catch (error) {
+    target = syncMessage({ error: error instanceof Error ? error.message : "Oura sync failed." });
   }
   redirect(target);
 }

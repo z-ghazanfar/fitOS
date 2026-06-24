@@ -10,6 +10,7 @@ import {
   importNutritionCsvAction,
   importWeightCsvAction,
   saveNutritionGoalsAction,
+  runOuraSyncAction,
   revokeOAuthClientAction,
   rotateOAuthClientSecretAction,
   saveCoachProfileAction,
@@ -270,7 +271,7 @@ function sharedGptActionSchema(baseUrl: string) {
             operationId: "getFitOsRecoveryTraining",
             summary: "Get recovery, training load, fueling, and fatigue context.",
             description:
-              "Use this when answering readiness, fatigue, deload, or fueling questions. It combines WHOOP, workouts, nutrition, and weight trends.",
+              "Use this when answering readiness, fatigue, deload, or fueling questions. It combines the selected wearable, workouts, nutrition, and weight trends.",
             security: oauthSecurity,
             "x-openai-isConsequential": false,
             parameters: [
@@ -322,7 +323,7 @@ function sharedGptActionSchema(baseUrl: string) {
             operationId: "syncLatestFitOsData",
             summary: "Refresh connected FitOS data sources before analysis.",
             description:
-              "Call this when the user asks for the latest status or before high-stakes coaching analysis. It may sync WHOOP and Hevy but does not write advice or training changes.",
+              "Call this when the user asks for the latest status or before high-stakes coaching analysis. It may sync the selected wearable and Hevy but does not write advice or training changes.",
             security: oauthSecurity,
             "x-openai-isConsequential": false,
             parameters: [
@@ -338,7 +339,7 @@ function sharedGptActionSchema(baseUrl: string) {
                 in: "query",
                 required: false,
                 schema: { type: "integer", minimum: 1, maximum: 180, default: 14 },
-                description: "WHOOP lookback window for the sync.",
+                description: "Wearable lookback window for the sync.",
               },
             ],
             responses: {
@@ -539,6 +540,7 @@ export default async function SettingsPage({
   const connected = new Set(integrations.map((integration) => integration.provider));
   const syncByProvider = new Map(syncStates.map((state) => [state.provider, state]));
   const whoopLastSyncedAt = syncByProvider.get(IntegrationProvider.WHOOP)?.lastSyncedAt;
+  const ouraLastSyncedAt = syncByProvider.get(IntegrationProvider.OURA)?.lastSyncedAt;
   const { profile: coachProfile, revisions: coachProfileRevisions } = coachProfileResult;
   const modules = new Set(user.enabledModules);
   const setupSelections = onboardingSelectionsFromModules(user.enabledModules);
@@ -802,6 +804,29 @@ export default async function SettingsPage({
               </article>
             ) : null}
 
+            {usesOura ? (
+              <article className="settings-row">
+                <div className="settings-row-main">
+                  <span className="integration-logo" aria-hidden="true">
+                    <img src="/logos/oura.svg" alt="" />
+                  </span>
+                  <div>
+                    <strong>Oura</strong>
+                    <p>Readiness, sleep, HRV, RHR, activity score, steps, and active calorie context.</p>
+                  </div>
+                </div>
+                <div className="settings-row-actions">
+                  <span className="muted">Last sync: {ouraLastSyncedAt ? displayDateTime(ouraLastSyncedAt) : "Not synced"}</span>
+                  <Link className="button secondary" href="/api/oura/connect">Connect</Link>
+                  {connected.has(IntegrationProvider.OURA) ? (
+                    <form action={runOuraSyncAction}>
+                      <button className="button secondary" type="submit">Backfill</button>
+                    </form>
+                  ) : null}
+                </div>
+              </article>
+            ) : null}
+
             {usesAppleHealth ? (
               <article className="settings-row">
                 <div className="settings-row-main">
@@ -817,12 +842,12 @@ export default async function SettingsPage({
               </article>
             ) : null}
 
-            {usesOura || usesGarmin ? (
+            {usesGarmin ? (
               <article className="settings-row">
                 <div className="settings-row-main">
                   <span className="material-symbols-outlined" aria-hidden="true">monitor_heart</span>
                   <div>
-                    <strong>{usesOura && usesGarmin ? "Oura + Garmin" : usesOura ? "Oura" : "Garmin"}</strong>
+                    <strong>Garmin</strong>
                     <p>OAuth integration is planned. For now, FitOS will keep recovery surfaces lightweight until this source is connected.</p>
                   </div>
                 </div>
@@ -1080,6 +1105,7 @@ export default async function SettingsPage({
               <div className="table-list">
                 <code>POST /api/sync/whoop/daily</code>
                 <code>GET /api/sync/whoop/reconcile</code>
+                <code>POST /api/sync/oura/daily</code>
                 <code>POST /api/sync/hevy/events</code>
                 <code>POST /api/recommendations/generate</code>
               </div>

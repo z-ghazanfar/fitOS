@@ -40,7 +40,7 @@ const modules = [
     metric: "81%",
     metricLabel: "recovery score",
     accent: "var(--landing-bronze)",
-    copy: "Connect WHOOP now, with Oura and Garmin planned — or skip the wearable entirely. FitOS reads your recovery data and translates it into a training recommendation you can actually use.",
+    copy: "Connect WHOOP or Oura now, with Garmin planned, or skip the wearable entirely. FitOS reads your recovery data and translates it into a training recommendation you can actually use.",
     coach: "Recovery is high with manageable strain. Today's a green light for your first compound — keep accessories honest and call it there.",
     stream: ["HRV 155ms", "strain 11.0", "sleep 73%", "ready to train"],
   },

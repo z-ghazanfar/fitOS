@@ -12,6 +12,7 @@ enum IntegrationProvider {
   WHOOP
   HEVY
   GPT_ACTION
+  OURA
 }
 
 enum CoachPrimaryGoal {
@@ -60,6 +61,7 @@ model User {
   dailyNutrition          DailyNutrition[]
   bodyWeightLogs          BodyWeightLog[]
   whoopDailyMetrics       WhoopDailyMetric[]
+  ouraDailyMetrics        OuraDailyMetric[]
   whoopWebhookEvents      WhoopWebhookEvent[]
   hevyWorkouts            HevyWorkout[]
   hevyExerciseSets        HevyExerciseSet[]
@@ -292,6 +294,30 @@ model WhoopWebhookEvent {
 
   @@index([userId, status, receivedAt])
   @@index([eventType])
+}
+
+model OuraDailyMetric {
+  id                  String   @id @default(cuid())
+  userId              String
+  date                DateTime
+  readinessScore      Float?
+  sleepScore          Float?
+  sleepSeconds        Int?
+  hrvMs               Float?
+  restingHeartRate    Int?
+  activityScore       Float?
+  steps               Int?
+  activeCalories      Int?
+  rawReadiness        Json?
+  rawDailySleep       Json?
+  rawSleep            Json?
+  rawDailyActivity    Json?
+  updatedAt           DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId, date])
 }
 
 model HevyWorkout {

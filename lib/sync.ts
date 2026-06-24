@@ -1,5 +1,6 @@
 import { IntegrationProvider } from "@prisma/client";
 import { syncHevyEvents } from "@/lib/integrations/hevy";
+import { syncOuraAccountIdentity, syncOuraRecentDailyMetrics } from "@/lib/integrations/oura";
 import { syncWhoopAccountIdentity, syncWhoopBodyMeasurement, syncWhoopRecentDailyMetrics } from "@/lib/integrations/whoop";
 import { prisma } from "@/lib/prisma";
 import { generateRecommendations } from "@/lib/recommendations";
@@ -56,6 +57,32 @@ export async function syncConnectedSources(userId: string, options: { force?: bo
       const message = error instanceof Error ? error.message : "WHOOP sync failed.";
       console.error("[sync] WHOOP sync failed", { userId, message });
       result.whoopError = message;
+    }
+  }
+
+  if ((!options.provider || options.provider === IntegrationProvider.OURA) && connected.has(IntegrationProvider.OURA)) {
+    try {
+      await syncOuraAccountIdentity(userId).catch((error) => {
+        console.error("[sync] Oura identity sync failed", {
+          userId,
+          message: error instanceof Error ? error.message : "Oura identity sync failed.",
+        });
+      });
+      result.ouraMetrics = await syncOuraRecentDailyMetrics(userId, options.whoopDays ?? 14);
+      await prisma.syncState.upsert({
+        where: { userId_provider: { userId, provider: IntegrationProvider.OURA } },
+        update: { lastSyncedAt: new Date(), cursor: new Date().toISOString() },
+        create: {
+          userId,
+          provider: IntegrationProvider.OURA,
+          lastSyncedAt: new Date(),
+          cursor: new Date().toISOString(),
+        },
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Oura sync failed.";
+      console.error("[sync] Oura sync failed", { userId, message });
+      result.ouraError = message;
     }
   }
 

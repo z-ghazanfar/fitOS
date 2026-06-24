@@ -3,17 +3,30 @@ import { getOrCreateCoachProfile } from "@/lib/ai/coach-profile";
 import { addUtcDays, kgToLb, localDateKey, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
 import { nutritionGoalsFromUser } from "@/lib/nutrition-goals";
 import { prisma } from "@/lib/prisma";
+import {
+  mapOuraRecoveryMetric,
+  mapWhoopRecoveryMetric,
+  primaryWearableSource,
+  type RecoveryMetricPoint,
+  recoverySourceLabels,
+} from "@/lib/recovery";
 
 const allowedWindows = [7, 14, 30, 60, 90] as const;
 
 type MetricPoint = {
+  source: "whoop" | "oura";
   date: string;
   recoveryScore: number | null;
+  readinessScore: number | null;
+  loadScore: number | null;
   hrvMs: number | null;
   restingHeartRate: number | null;
   strain: number | null;
   sleepPerformance: number | null;
+  sleepScore: number | null;
   sleepHours: number | null;
+  steps: number | null;
+  activeCalories: number | null;
 };
 
 type Numeric = number | null | undefined;
@@ -79,23 +92,21 @@ function splitWindow<T>(items: T[]) {
   };
 }
 
-function metricPoint(day: {
-  date: Date;
-  recoveryScore: number | null;
-  hrvMs: number | null;
-  restingHeartRate: number | null;
-  strain: number | null;
-  sleepPerformance: number | null;
-  sleepSeconds: number | null;
-}): MetricPoint {
+function metricPoint(day: RecoveryMetricPoint): MetricPoint {
   return {
+    source: day.source,
     date: yyyyMmDd(day.date),
-    recoveryScore: round(day.recoveryScore, 0),
+    recoveryScore: round(day.readinessScore, 0),
+    readinessScore: round(day.readinessScore, 0),
+    loadScore: round(day.loadScore, 1),
     hrvMs: round(day.hrvMs, 0),
     restingHeartRate: day.restingHeartRate,
-    strain: round(day.strain, 1),
-    sleepPerformance: round(day.sleepPerformance, 0),
+    strain: day.source === "whoop" ? round(day.loadScore, 1) : null,
+    sleepPerformance: round(day.sleepScore, 0),
+    sleepScore: round(day.sleepScore, 0),
     sleepHours: day.sleepSeconds == null ? null : round(day.sleepSeconds / 3600, 1),
+    steps: day.steps,
+    activeCalories: day.activeCalories,
   };
 }
 
@@ -174,16 +185,18 @@ export async function getAiSnapshot(userId: string) {
   const now = new Date();
   const start30 = addUtcDays(now, -30);
   const start14 = addUtcDays(now, -14);
-  const [user, providers, dataFreshness, latestWhoop, recentWhoop, recentNutrition, recentWeights, workouts, sets] =
+  const [user, providers, dataFreshness, latestWhoop, recentWhoop, latestOura, recentOura, recentNutrition, recentWeights, workouts, sets] =
     await Promise.all([
       prisma.user.findUniqueOrThrow({
         where: { id: userId },
-        select: { calorieGoal: true, proteinGoalPerLb: true, proteinGoalG: true, carbsGoalG: true, fatGoalG: true, bodyWeightLb: true, heightCm: true, age: true, activityLevel: true },
+        select: { calorieGoal: true, proteinGoalPerLb: true, proteinGoalG: true, carbsGoalG: true, fatGoalG: true, bodyWeightLb: true, heightCm: true, age: true, activityLevel: true, enabledModules: true },
       }),
       connectedProviders(userId),
       freshness(userId),
       prisma.whoopDailyMetric.findFirst({ where: { userId }, orderBy: { date: "desc" } }),
       prisma.whoopDailyMetric.findMany({ where: { userId, date: { gte: start14 } }, orderBy: { date: "asc" } }),
+      prisma.ouraDailyMetric.findFirst({ where: { userId }, orderBy: { date: "desc" } }),
+      prisma.ouraDailyMetric.findMany({ where: { userId, date: { gte: start14 } }, orderBy: { date: "asc" } }),
       prisma.dailyNutrition.findMany({ where: { userId, date: { gte: start14 } }, orderBy: { date: "asc" } }),
       prisma.bodyWeightLog.findMany({
         where: { userId, measuredAt: { gte: start30 }, source: { not: "whoop_body_measurement" } },
@@ -192,6 +205,20 @@ export async function getAiSnapshot(userId: string) {
       prisma.hevyWorkout.findMany({ where: { userId, startTime: { gte: start30 } }, orderBy: { startTime: "desc" } }),
       prisma.hevyExerciseSet.findMany({ where: { userId, performedAt: { gte: start30 } }, orderBy: { performedAt: "asc" } }),
     ]);
+  const wearableSource = primaryWearableSource(user.enabledModules);
+  const recoveryLabels = recoverySourceLabels(wearableSource);
+  const recentRecovery =
+    wearableSource === "oura"
+      ? recentOura.map(mapOuraRecoveryMetric)
+      : wearableSource === "whoop"
+        ? recentWhoop.map(mapWhoopRecoveryMetric)
+        : [];
+  const latestRecovery =
+    wearableSource === "oura" && latestOura
+      ? mapOuraRecoveryMetric(latestOura)
+      : wearableSource === "whoop" && latestWhoop
+        ? mapWhoopRecoveryMetric(latestWhoop)
+        : null;
 
   const totalVolumeLb = sum(sets.map((set) => (set.volumeKg == null ? null : kgToLb(set.volumeKg))));
   const latestWeight = recentWeights.at(-1);
@@ -212,7 +239,8 @@ export async function getAiSnapshot(userId: string) {
       goals: nutritionGoalsFromUser(user),
     },
     latest: {
-      whoop: latestWhoop ? metricPoint(latestWhoop) : null,
+      wearable: latestRecovery ? metricPoint(latestRecovery) : null,
+      whoop: latestRecovery ? metricPoint(latestRecovery) : null,
       nutrition: latestNutrition
         ? {
             date: yyyyMmDd(latestNutrition.date),
@@ -229,11 +257,14 @@ export async function getAiSnapshot(userId: string) {
     },
     recentSignals: {
       last14Days: {
-        recovery: trendSummary(recentWhoop, (day) => day.recoveryScore, 0),
-        hrvMs: trendSummary(recentWhoop, (day) => day.hrvMs, 0),
-        restingHeartRate: trendSummary(recentWhoop, (day) => day.restingHeartRate, 0),
-        strain: trendSummary(recentWhoop, (day) => day.strain, 1),
-        sleepPerformance: trendSummary(recentWhoop, (day) => day.sleepPerformance, 0),
+        recovery: trendSummary(recentRecovery, (day) => day.readinessScore, 0),
+        readiness: trendSummary(recentRecovery, (day) => day.readinessScore, 0),
+        hrvMs: trendSummary(recentRecovery, (day) => day.hrvMs, 0),
+        restingHeartRate: trendSummary(recentRecovery, (day) => day.restingHeartRate, 0),
+        strain: wearableSource === "whoop" ? trendSummary(recentRecovery, (day) => day.loadScore, 1) : null,
+        activityScore: wearableSource === "oura" ? trendSummary(recentRecovery, (day) => day.loadScore, 1) : null,
+        sleepPerformance: trendSummary(recentRecovery, (day) => day.sleepScore, 0),
+        sleepScore: trendSummary(recentRecovery, (day) => day.sleepScore, 0),
         calories: trendSummary(recentNutrition, (day) => day.calories, 0),
         proteinG: trendSummary(recentNutrition, (day) => day.proteinG, 0),
       },
@@ -246,9 +277,10 @@ export async function getAiSnapshot(userId: string) {
       },
     },
     dataWarnings: [
-      !providers.includes(IntegrationProvider.WHOOP) ? "WHOOP is not connected." : null,
+      wearableSource === "whoop" && !providers.includes(IntegrationProvider.WHOOP) ? recoveryLabels.sourceMissingWarning : null,
+      wearableSource === "oura" && !providers.includes(IntegrationProvider.OURA) ? recoveryLabels.sourceMissingWarning : null,
       !providers.includes(IntegrationProvider.HEVY) ? "Hevy is not connected." : null,
-      recentWhoop.length < 7 ? "Less than 7 recent WHOOP days are available." : null,
+      wearableSource !== "none" && recentRecovery.length < 7 ? recoveryLabels.insufficientDataWarning : null,
       workouts.length < 4 ? "Less than 4 workouts are available in the last 30 days." : null,
     ].filter(Boolean),
   };
@@ -344,8 +376,13 @@ export async function getAiProgression(userId: string, windowDays: number) {
 
 export async function getAiRecoveryTraining(userId: string, windowDays: number) {
   const start = startOfUtcDay(addUtcDays(new Date(), -windowDays));
-  const [whoop, workouts, sets, nutrition, weights] = await Promise.all([
+  const [user, whoop, oura, workouts, sets, nutrition, weights] = await Promise.all([
+    prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { enabledModules: true },
+    }),
     prisma.whoopDailyMetric.findMany({ where: { userId, date: { gte: start } }, orderBy: { date: "asc" } }),
+    prisma.ouraDailyMetric.findMany({ where: { userId, date: { gte: start } }, orderBy: { date: "asc" } }),
     prisma.hevyWorkout.findMany({ where: { userId, startTime: { gte: start } }, orderBy: { startTime: "asc" } }),
     prisma.hevyExerciseSet.findMany({ where: { userId, performedAt: { gte: start } }, orderBy: { performedAt: "asc" } }),
     prisma.dailyNutrition.findMany({ where: { userId, date: { gte: start } }, orderBy: { date: "asc" } }),
@@ -354,6 +391,13 @@ export async function getAiRecoveryTraining(userId: string, windowDays: number) 
       orderBy: { measuredAt: "asc" },
     }),
   ]);
+  const wearableSource = primaryWearableSource(user.enabledModules);
+  const recovery =
+    wearableSource === "oura"
+      ? oura.map(mapOuraRecoveryMetric)
+      : wearableSource === "whoop"
+        ? whoop.map(mapWhoopRecoveryMetric)
+        : [];
 
   const workoutsByDate = new Map<string, number>();
   for (const workout of workouts) {
@@ -367,7 +411,7 @@ export async function getAiRecoveryTraining(userId: string, windowDays: number) 
   }
   const nutritionByDate = new Map(nutrition.map((day) => [yyyyMmDd(day.date), day]));
 
-  const days = whoop.map((day) => {
+  const days = recovery.map((day) => {
     const date = yyyyMmDd(day.date);
     const nutritionDay = nutritionByDate.get(date);
     return {
@@ -379,8 +423,10 @@ export async function getAiRecoveryTraining(userId: string, windowDays: number) 
     };
   });
 
-  const lowRecoveryHighLoadDays = days.filter((day) => (day.recoveryScore ?? 100) < 34 && (day.strain ?? 0) >= 14);
-  const highStrainLowSleepDays = days.filter((day) => (day.strain ?? 0) >= 16 && (day.sleepPerformance ?? 100) < 70);
+  const highLoadThreshold = wearableSource === "oura" ? 75 : 14;
+  const veryHighLoadThreshold = wearableSource === "oura" ? 80 : 16;
+  const lowRecoveryHighLoadDays = days.filter((day) => (day.recoveryScore ?? 100) < 34 && (day.loadScore ?? 0) >= highLoadThreshold);
+  const highLoadLowSleepDays = days.filter((day) => (day.loadScore ?? 0) >= veryHighLoadThreshold && (day.sleepPerformance ?? 100) < 70);
   const latestWeight = weights.at(-1);
   const firstWeight = weights[0];
 
@@ -393,12 +439,24 @@ export async function getAiRecoveryTraining(userId: string, windowDays: number) 
         trainingDays: new Set(workouts.map((workout) => localDateKey(workout.startTime))).size,
         totalVolumeLb: round(sum(sets.map((set) => (set.volumeKg == null ? null : kgToLb(set.volumeKg)))), 0),
       },
+      wearable: {
+        source: wearableSource,
+        recovery: trendSummary(recovery, (day) => day.readinessScore, 0),
+        readiness: trendSummary(recovery, (day) => day.readinessScore, 0),
+        hrvMs: trendSummary(recovery, (day) => day.hrvMs, 0),
+        restingHeartRate: trendSummary(recovery, (day) => day.restingHeartRate, 0),
+        loadScore: trendSummary(recovery, (day) => day.loadScore, 1),
+        strain: wearableSource === "whoop" ? trendSummary(recovery, (day) => day.loadScore, 1) : null,
+        activityScore: wearableSource === "oura" ? trendSummary(recovery, (day) => day.loadScore, 1) : null,
+        sleepPerformance: trendSummary(recovery, (day) => day.sleepScore, 0),
+        sleepScore: trendSummary(recovery, (day) => day.sleepScore, 0),
+      },
       whoop: {
-        recovery: trendSummary(whoop, (day) => day.recoveryScore, 0),
-        hrvMs: trendSummary(whoop, (day) => day.hrvMs, 0),
-        restingHeartRate: trendSummary(whoop, (day) => day.restingHeartRate, 0),
-        strain: trendSummary(whoop, (day) => day.strain, 1),
-        sleepPerformance: trendSummary(whoop, (day) => day.sleepPerformance, 0),
+        recovery: trendSummary(recovery, (day) => day.readinessScore, 0),
+        hrvMs: trendSummary(recovery, (day) => day.hrvMs, 0),
+        restingHeartRate: trendSummary(recovery, (day) => day.restingHeartRate, 0),
+        strain: wearableSource === "whoop" ? trendSummary(recovery, (day) => day.loadScore, 1) : null,
+        sleepPerformance: trendSummary(recovery, (day) => day.sleepScore, 0),
       },
       fueling: {
         calories: trendSummary(nutrition, (day) => day.calories, 0),
@@ -407,7 +465,8 @@ export async function getAiRecoveryTraining(userId: string, windowDays: number) 
       },
       fatigueSignals: {
         lowRecoveryHighLoadDayCount: lowRecoveryHighLoadDays.length,
-        highStrainLowSleepDayCount: highStrainLowSleepDays.length,
+        highStrainLowSleepDayCount: highLoadLowSleepDays.length,
+        highLoadLowSleepDayCount: highLoadLowSleepDays.length,
       },
     },
     days,
@@ -515,6 +574,7 @@ export async function getAiCoachReport(userId: string, windowDays: number) {
     },
     recoveryAndLoad: {
       training: recoveryTraining.summary.training,
+      wearable: recoveryTraining.summary.wearable,
       whoop: recoveryTraining.summary.whoop,
       fatigueSignals: recoveryTraining.summary.fatigueSignals,
     },

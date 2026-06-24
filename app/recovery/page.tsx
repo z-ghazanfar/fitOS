@@ -3,8 +3,16 @@ import { InteractiveChart } from "@/app/components/interactive-chart";
 import { CommandHeader, EmptyState, MetricCard, MetricRing, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { requireOnboardedUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
-import { addUtcDays, displayDate, displayDateTime, kgToLb, startOfUtcDay, yyyyMmDd } from "@/lib/dates";
+import { addUtcDays, displayDate, displayDateTime, kgToLb, startOfUtcDay } from "@/lib/dates";
 import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
+import {
+  hasRecoverySignal,
+  mapOuraRecoveryMetric,
+  mapWhoopRecoveryMetric,
+  primaryWearableSource,
+  recoveryDateKey,
+  recoverySourceLabels,
+} from "@/lib/recovery";
 
 function formatLb(kg?: number | null) {
   return kg ? `${kgToLb(kg).toFixed(1)} lb` : "--";
@@ -17,9 +25,9 @@ function statusClass(value?: number | null) {
   return "bad";
 }
 
-function readinessCopy(recovery?: number | null, strain?: number | null) {
-  if (recovery == null) return "Connect WHOOP to unlock readiness interpretation.";
-  if (recovery >= 67 && (strain ?? 0) < 16) return "High recovery with manageable strain. This is a productive window for quality work.";
+function readinessCopy(sourceName: string, recovery?: number | null, load?: number | null) {
+  if (recovery == null) return `Connect ${sourceName} to unlock readiness interpretation.`;
+  if (recovery >= 67 && (load ?? 0) < 75) return "High readiness with manageable activity load. This is a productive window for quality work.";
   if (recovery >= 34) return "Moderate readiness. Keep intensity controlled and watch accumulated fatigue.";
   return "Low readiness. Favor recovery, sleep consistency, hydration, and low-intensity movement.";
 }
@@ -33,31 +41,40 @@ export default async function RecoveryPage({
   const params = await searchParams;
   const today = startOfUtcDay(new Date());
   const start = addUtcDays(today, -89);
-  const [whoop, weights] = await Promise.all([
+  const wearableSource = primaryWearableSource(user.enabledModules);
+  const recoveryLabels = recoverySourceLabels(wearableSource);
+  const [whoop, oura, weights] = await Promise.all([
     prisma.whoopDailyMetric.findMany({ where: { userId: user.id, date: { gte: start } }, orderBy: { date: "asc" } }),
+    prisma.ouraDailyMetric.findMany({ where: { userId: user.id, date: { gte: start } }, orderBy: { date: "asc" } }),
     prisma.bodyWeightLog.findMany({
       where: { userId: user.id, measuredAt: { gte: start }, source: { not: "whoop_body_measurement" } },
       orderBy: { measuredAt: "asc" },
     }),
   ]);
+  const recovery =
+    wearableSource === "oura"
+      ? oura.map(mapOuraRecoveryMetric)
+      : wearableSource === "whoop"
+        ? whoop.map(mapWhoopRecoveryMetric)
+        : [];
 
   const dailyWeights = dailyWeightPoints(weights);
-  const latestWhoop = [...whoop].reverse().find((day) => day.recoveryScore || day.strain || day.sleepPerformance);
-  const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
+  const latestRecovery = [...recovery].reverse().find(hasRecoverySignal);
+  const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? [...recovery].reverse().find((item) => item.weightKg)?.weightKg ?? null;
   const weightRate = weeklyWeightRateLb(dailyWeights);
-  const whoopChartPoints = whoop.map((day) => ({
-    label: yyyyMmDd(day.date),
-    detail: `${displayDate(day.date, { includeYear: true })}: ${day.recoveryScore == null ? "--" : `${Math.round(day.recoveryScore)}% recovery`}, ${day.strain == null ? "--" : `${day.strain.toFixed(1)} strain`}`,
+  const recoveryChartPoints = recovery.map((day) => ({
+    label: recoveryDateKey(day),
+    detail: `${displayDate(day.date, { includeYear: true })}: ${day.readinessScore == null ? "--" : `${Math.round(day.readinessScore)}% readiness`}, ${day.loadScore == null ? "--" : `${day.loadScore.toFixed(1)} ${recoveryLabels.loadLabel.toLowerCase()}`}`,
     values: {
-      recovery: day.recoveryScore ?? null,
-      strain: day.strain ?? null,
+      readiness: day.readinessScore ?? null,
+      load: day.loadScore ?? null,
     },
   }));
-  const sleepChartPoints = whoop.map((day) => ({
-    label: yyyyMmDd(day.date),
-    detail: `${displayDate(day.date, { includeYear: true })}: ${day.sleepPerformance == null ? "--" : `${Math.round(day.sleepPerformance)}% sleep`}, ${day.hrvMs == null ? "--" : `${Math.round(day.hrvMs)} ms HRV`}`,
+  const sleepChartPoints = recovery.map((day) => ({
+    label: recoveryDateKey(day),
+    detail: `${displayDate(day.date, { includeYear: true })}: ${day.sleepScore == null ? "--" : `${Math.round(day.sleepScore)}% sleep`}, ${day.hrvMs == null ? "--" : `${Math.round(day.hrvMs)} ms HRV`}`,
     values: {
-      sleep: day.sleepPerformance ?? null,
+      sleep: day.sleepScore ?? null,
       hrv: day.hrvMs ?? null,
     },
   }));
@@ -95,12 +112,12 @@ export default async function RecoveryPage({
       <section className="metric-grid">
         <MetricRing
           label="Recovery"
-          value={latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}
-          progress={latestWhoop?.recoveryScore ?? 0}
-          accent={statusClass(latestWhoop?.recoveryScore) === "good" ? "secondary" : statusClass(latestWhoop?.recoveryScore) === "warn" ? "tertiary" : "danger"}
+          value={latestRecovery?.readinessScore ? `${Math.round(latestRecovery.readinessScore)}%` : "--"}
+          progress={latestRecovery?.readinessScore ?? 0}
+          accent={statusClass(latestRecovery?.readinessScore) === "good" ? "secondary" : statusClass(latestRecovery?.readinessScore) === "warn" ? "tertiary" : "danger"}
         />
-        <MetricCard label="Daily Strain" value={latestWhoop?.strain ? latestWhoop.strain.toFixed(1) : "--"} helper="WHOOP 0-21 scale" tone="blue" />
-        <MetricCard label="Sleep" value={latestWhoop?.sleepPerformance ? `${Math.round(latestWhoop.sleepPerformance)}%` : "--"} helper="Sleep performance" tone="good" />
+        <MetricCard label={recoveryLabels.loadLabel} value={latestRecovery?.loadScore ? latestRecovery.loadScore.toFixed(1) : "--"} helper={recoveryLabels.loadHelper} tone="blue" />
+        <MetricCard label={recoveryLabels.sleepLabel} value={latestRecovery?.sleepScore ? `${Math.round(latestRecovery.sleepScore)}%` : "--"} helper="Sleep score" tone="good" />
         <MetricCard label="Bodyweight" value={formatLb(latestWeightKg)} helper={weightRate == null ? "Import weight history" : `${weightRate > 0 ? "+" : ""}${weightRate.toFixed(2)} lb/week`} tone="blue" />
       </section>
 
@@ -109,32 +126,44 @@ export default async function RecoveryPage({
           className="span-4"
           title="Readiness Interpretation"
           eyebrow="Command AI"
-          meta={<StatusPill tone={statusClass(latestWhoop?.recoveryScore) as "neutral" | "good" | "warn" | "bad"}>{statusClass(latestWhoop?.recoveryScore)}</StatusPill>}
+          meta={<StatusPill tone={statusClass(latestRecovery?.readinessScore) as "neutral" | "good" | "warn" | "bad"}>{statusClass(latestRecovery?.readinessScore)}</StatusPill>}
         >
           <div className="ai-card">
             <strong>Protocol</strong>
-            <p>{readinessCopy(latestWhoop?.recoveryScore, latestWhoop?.strain)}</p>
+            <p>{readinessCopy(recoveryLabels.name, latestRecovery?.readinessScore, latestRecovery?.loadScore)}</p>
           </div>
           <div className="table-list">
             <div className="compact-row">
               <span>HRV</span>
-              <b>{latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms` : "--"}</b>
+              <b>{latestRecovery?.hrvMs ? `${Math.round(latestRecovery.hrvMs)} ms` : "--"}</b>
             </div>
             <div className="compact-row">
               <span>Resting HR</span>
-              <b>{latestWhoop?.restingHeartRate ? `${latestWhoop.restingHeartRate} bpm` : "--"}</b>
+              <b>{latestRecovery?.restingHeartRate ? `${latestRecovery.restingHeartRate} bpm` : "--"}</b>
             </div>
+            {wearableSource === "oura" ? (
+              <>
+                <div className="compact-row">
+                  <span>Steps</span>
+                  <b>{latestRecovery?.steps ? latestRecovery.steps.toLocaleString() : "--"}</b>
+                </div>
+                <div className="compact-row">
+                  <span>Active calories</span>
+                  <b>{latestRecovery?.activeCalories ? latestRecovery.activeCalories.toLocaleString() : "--"}</b>
+                </div>
+              </>
+            ) : null}
           </div>
         </Panel>
 
-        <Panel eyebrow="WHOOP Dynamics" title="Recovery and Strain" className="span-8" meta={<StatusPill>{whoop.length} stored</StatusPill>}>
+        <Panel eyebrow={recoveryLabels.dynamicsEyebrow} title={recoveryLabels.dynamicsTitle} className="span-8" meta={<StatusPill>{recovery.length} stored</StatusPill>}>
           <InteractiveChart
-            title="WHOOP recovery and strain"
-            points={whoopChartPoints}
+            title={recoveryLabels.dynamicsChartTitle}
+            points={recoveryChartPoints}
             defaultRangeDays={7}
             series={[
-              { key: "recovery", label: "Recovery", color: "#4edea3", unit: "%", domain: [0, 100] },
-              { key: "strain", label: "Strain", color: "#b4c5ff", decimals: 1, domain: [0, 21] },
+              { key: "readiness", label: "Readiness", color: "#4edea3", unit: "%", domain: [0, 100] },
+              { key: "load", label: recoveryLabels.loadLabel, color: "#b4c5ff", decimals: 1, domain: wearableSource === "oura" ? [0, 100] : [0, 21] },
             ]}
           />
         </Panel>

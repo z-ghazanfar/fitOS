@@ -17,6 +17,14 @@ import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
 import { generateRecommendationsAction } from "@/app/actions";
 import { nextTrainingSplitAfterWorkoutTitle, splitFromWorkoutTitle } from "@/lib/training-split";
 import { nutritionDateFromKey, nutritionDateKey } from "@/lib/nutrition";
+import {
+  hasRecoverySignal,
+  mapOuraRecoveryMetric,
+  mapWhoopRecoveryMetric,
+  primaryWearableSource,
+  recoveryDateKey,
+  recoverySourceLabels,
+} from "@/lib/recovery";
 
 function formatLb(kg?: number | null) {
   return kg ? `${kgToLb(kg).toFixed(1)} lb` : "--";
@@ -71,8 +79,10 @@ export default async function DashboardPage({
   const monthStart = addUtcDays(today, -29);
   const weekStart = addUtcDays(today, -6);
   const trainingStart = addUtcDays(today, -89);
+  const wearableSource = primaryWearableSource(user.enabledModules);
+  const recoveryLabels = recoverySourceLabels(wearableSource);
 
-  const [nutrition, weights, whoop, workouts, sets, recommendations] = await Promise.all([
+  const [nutrition, weights, whoop, oura, workouts, sets, recommendations] = await Promise.all([
     prisma.dailyNutrition.findMany({
       where: { userId: user.id, date: { gte: monthStart } },
       orderBy: { date: "asc" },
@@ -82,6 +92,10 @@ export default async function DashboardPage({
       orderBy: { measuredAt: "asc" },
     }),
     prisma.whoopDailyMetric.findMany({
+      where: { userId: user.id, date: { gte: trainingStart } },
+      orderBy: { date: "asc" },
+    }),
+    prisma.ouraDailyMetric.findMany({
       where: { userId: user.id, date: { gte: trainingStart } },
       orderBy: { date: "asc" },
     }),
@@ -97,12 +111,18 @@ export default async function DashboardPage({
     }),
     prisma.exerciseRecommendation.findMany({ where: { userId: user.id, status: "active" }, orderBy: { createdAt: "desc" }, take: 60 }),
   ]);
+  const recovery =
+    wearableSource === "oura"
+      ? oura.map(mapOuraRecoveryMetric)
+      : wearableSource === "whoop"
+        ? whoop.map(mapWhoopRecoveryMetric)
+        : [];
 
   const dailyWeights = dailyWeightPoints(weights);
   const latestWorkout = workouts[0];
   const nextSplit = nextTrainingSplitAfterWorkoutTitle(latestWorkout?.title);
-  const latestWhoopWeight = [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
-  const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? latestWhoopWeight;
+  const latestWearableWeight = [...recovery].reverse().find((item) => item.weightKg)?.weightKg ?? null;
+  const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? latestWearableWeight;
   const proteinGoal = latestWeightKg
     ? (user.proteinGoalG ?? Math.round(kgToLb(latestWeightKg) * user.proteinGoalPerLb))
     : user.bodyWeightLb
@@ -111,7 +131,7 @@ export default async function DashboardPage({
   const todayNutrition = nutrition.find((day) => yyyyMmDd(day.date) === yyyyMmDd(today));
   const calorieProgress = ((todayNutrition?.calories ?? 0) / user.calorieGoal) * 100;
   const proteinProgress = proteinGoal ? ((todayNutrition?.proteinG ?? 0) / proteinGoal) * 100 : 0;
-  const latestWhoop = [...whoop].reverse().find((day) => day.recoveryScore || day.strain || day.sleepPerformance);
+  const latestRecovery = [...recovery].reverse().find(hasRecoverySignal);
   const weeklyVolumeLb = sets
     .filter((set) => set.performedAt >= weekStart)
     .reduce((sum, set) => sum + kgToLb(set.volumeKg ?? 0), 0);
@@ -146,8 +166,8 @@ export default async function DashboardPage({
   const weightRate = weeklyWeightRateLb(dailyWeights);
   const estimatedDailySurplus = weightRate == null ? null : Math.round((weightRate * 3500) / 7);
   const impliedMaintenance = avgCalories == null || estimatedDailySurplus == null ? null : Math.round(avgCalories - estimatedDailySurplus);
-  const avgStrain = average(whoop.slice(-14).map((day) => day.strain ?? 0).filter(Boolean));
-  const avgSleep = average(whoop.slice(-14).map((day) => day.sleepPerformance ?? 0).filter(Boolean));
+  const avgLoad = average(recovery.slice(-14).map((day) => day.loadScore ?? 0).filter(Boolean));
+  const avgSleep = average(recovery.slice(-14).map((day) => day.sleepScore ?? 0).filter(Boolean));
   const energyNarrative =
     weightRate == null || avgCalories == null
       ? "Track more calorie days and weigh-ins to estimate whether you are cutting, maintaining, or gaining."
@@ -156,12 +176,12 @@ export default async function DashboardPage({
         : weightRate < -0.25
           ? `You are losing at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
           : `Your weight is stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`;
-  const whoopChartPoints = whoop.map((day) => ({
-    label: yyyyMmDd(day.date),
-    detail: `${displayDate(day.date, { includeYear: true })}: ${day.recoveryScore == null ? "--" : `${Math.round(day.recoveryScore)}% recovery`}, ${day.strain == null ? "--" : `${day.strain.toFixed(1)} strain`}`,
+  const recoveryChartPoints = recovery.map((day) => ({
+    label: recoveryDateKey(day),
+    detail: `${displayDate(day.date, { includeYear: true })}: ${day.readinessScore == null ? "--" : `${Math.round(day.readinessScore)}% readiness`}, ${day.loadScore == null ? "--" : `${day.loadScore.toFixed(1)} ${recoveryLabels.loadLabel.toLowerCase()}`}`,
     values: {
-      recovery: day.recoveryScore ?? null,
-      strain: day.strain ?? null,
+      readiness: day.readinessScore ?? null,
+      load: day.loadScore ?? null,
     },
   }));
 
@@ -245,10 +265,10 @@ export default async function DashboardPage({
           accent="secondary"
         />
         <MetricCard
-          label="WHOOP Recovery"
-          value={latestWhoop?.recoveryScore ? `${Math.round(latestWhoop.recoveryScore)}%` : "--"}
-          helper={latestWhoop?.hrvMs ? `${Math.round(latestWhoop.hrvMs)} ms HRV / ${latestWhoop.restingHeartRate ?? "--"} RHR` : "Use Sync Status for WHOOP"}
-          tone={statusClass(latestWhoop?.recoveryScore) as "neutral" | "good" | "warn" | "bad"}
+          label={recoveryLabels.readinessLabel}
+          value={latestRecovery?.readinessScore ? `${Math.round(latestRecovery.readinessScore)}%` : "--"}
+          helper={latestRecovery?.hrvMs ? `${Math.round(latestRecovery.hrvMs)} ms HRV / ${latestRecovery.restingHeartRate ?? "--"} RHR` : `Use Sync Status for ${recoveryLabels.name}`}
+          tone={statusClass(latestRecovery?.readinessScore) as "neutral" | "good" | "warn" | "bad"}
         />
         <MetricCard
           label="Current Weight"
@@ -286,11 +306,11 @@ export default async function DashboardPage({
                   </div>
                 </div>
                 <p className="quote-callout">
-                  {latestWhoop?.recoveryScore && latestWhoop.recoveryScore >= 67
-                    ? `Recovery is ${Math.round(latestWhoop.recoveryScore)}%. Today is a strong window to push progressive overload.`
-                    : latestWhoop?.recoveryScore
-                      ? `Recovery is ${Math.round(latestWhoop.recoveryScore)}%. Keep the session precise and watch fatigue.`
-                      : "Connect WHOOP to blend readiness with your next training target."}
+                  {latestRecovery?.readinessScore && latestRecovery.readinessScore >= 67
+                    ? `Readiness is ${Math.round(latestRecovery.readinessScore)}%. Today is a strong window to push progressive overload.`
+                    : latestRecovery?.readinessScore
+                      ? `Readiness is ${Math.round(latestRecovery.readinessScore)}%. Keep the session precise and watch fatigue.`
+                      : recoveryLabels.noWearableCopy}
                 </p>
               </div>
               <div>
@@ -323,24 +343,24 @@ export default async function DashboardPage({
           <p className="muted">{energyNarrative}</p>
           <div className="table-list">
             <div className="compact-row">
-              <span>Avg Daily Strain</span>
-              <b>{avgStrain ? avgStrain.toFixed(1) : "--"}</b>
+              <span>Avg {recoveryLabels.loadLabel}</span>
+              <b>{avgLoad ? avgLoad.toFixed(1) : "--"}</b>
             </div>
             <div className="compact-row">
-              <span>Avg Sleep Performance</span>
+              <span>Avg {recoveryLabels.sleepLabel}</span>
               <b className="secondary-text">{avgSleep ? `${Math.round(avgSleep)}%` : "--"}</b>
             </div>
           </div>
         </Panel>
 
-        <Panel eyebrow="WHOOP Dynamics" title="Recovery vs Strain" className="span-4">
+        <Panel eyebrow={recoveryLabels.dynamicsEyebrow} title={recoveryLabels.dynamicsTitle} className="span-4">
           <InteractiveChart
-            title="WHOOP recovery and strain"
-            points={whoopChartPoints}
+            title={recoveryLabels.dynamicsChartTitle}
+            points={recoveryChartPoints}
             defaultRangeDays={7}
             series={[
-              { key: "recovery", label: "Recovery", color: "#4edea3", unit: "%", domain: [0, 100] },
-              { key: "strain", label: "Strain", color: "#b4c5ff", decimals: 1, domain: [0, 21] },
+              { key: "readiness", label: "Readiness", color: "#4edea3", unit: "%", domain: [0, 100] },
+              { key: "load", label: recoveryLabels.loadLabel, color: "#b4c5ff", decimals: 1, domain: wearableSource === "oura" ? [0, 100] : [0, 21] },
             ]}
           />
         </Panel>

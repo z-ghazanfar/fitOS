@@ -8,6 +8,7 @@ type SetupStatus = {
   sharedGptUrl: string;
   sharedGptClientId: string;
   whoopConnected: boolean;
+  ouraConnected: boolean;
   hevyConnected: boolean;
   gptConnected: boolean;
 };
@@ -81,7 +82,7 @@ const wearableOptions: Array<{
 }> = [
   { value: "none", title: "No wearable", detail: "Skip recovery tracking for now.", status: "Ready" },
   { value: "whoop", title: "WHOOP", detail: "Connect recovery, strain, sleep, HRV, and RHR.", status: "Available", logo: "/logos/whoop.svg" },
-  { value: "oura", title: "Oura", detail: "Coming soon.", status: "Coming soon", logo: "/logos/oura.svg", disabled: true },
+  { value: "oura", title: "Oura", detail: "Connect readiness, sleep, HRV, RHR, and activity.", status: "Available", logo: "/logos/oura.svg" },
   { value: "garmin", title: "Garmin", detail: "Coming soon.", status: "Coming soon", logo: "/logos/garmin.svg", disabled: true },
 ];
 
@@ -117,12 +118,12 @@ function isDone(value: boolean) {
 }
 
 function supportedInitialWearable(value: OnboardingWearableSource): OnboardingWearableSource {
-  return value === "whoop" ? "whoop" : "none";
+  return value === "whoop" || value === "oura" ? value : "none";
 }
 
 function capabilityBlocker(value: OnboardingUseCase, wearableSource: OnboardingWearableSource, trainingSource: OnboardingTrainingSource) {
-  if (value === "recovery" && wearableSource !== "whoop") {
-    return "Recovery insights need a connected wearable. WHOOP works now; Oura and Garmin are coming soon.";
+  if (value === "recovery" && wearableSource !== "whoop" && wearableSource !== "oura") {
+    return "Recovery insights need a connected wearable. WHOOP and Oura work now; Garmin is coming soon.";
   }
   if (value === "training" && trainingSource === "none") {
     return "Training progression needs workout data from Hevy Pro or manual entry.";
@@ -223,6 +224,7 @@ export function OnboardingExperience({
   const selectedWearable = wearableOptions.find((option) => option.value === wearableSource) ?? wearableOptions[0];
   const selectedTraining = trainingOptions.find((option) => option.value === trainingSource) ?? trainingOptions[2];
   const needsWhoop = wearableSource === "whoop";
+  const needsOura = wearableSource === "oura";
   const needsHevy = trainingSource === "hevy";
   const needsGpt = useCases.includes("coach");
   const copy = stepCopy(step);
@@ -251,6 +253,15 @@ export function OnboardingExperience({
         logo: "/logos/whoop-mark.png",
       });
     }
+    if (needsOura) {
+      tasks.push({
+        key: "oura",
+        title: "Connect Oura",
+        detail: "Authorize FitOS to read readiness, sleep, HRV, RHR, and activity.",
+        state: isDone(status.ouraConnected) as "complete" | "pending",
+        logo: "/logos/oura.svg",
+      });
+    }
     if (needsHevy) {
       tasks.push({
         key: "hevy",
@@ -271,10 +282,11 @@ export function OnboardingExperience({
       });
     }
     return tasks;
-  }, [needsWhoop, needsHevy, status.hevyConnected, needsGpt, status.gptConnected, status.whoopConnected]);
+  }, [needsWhoop, needsOura, needsHevy, status.hevyConnected, needsGpt, status.gptConnected, status.ouraConnected, status.whoopConnected]);
 
   const blockingComplete =
     (!needsWhoop || status.whoopConnected) &&
+    (!needsOura || status.ouraConnected) &&
     (!needsHevy || status.hevyConnected) &&
     (!needsGpt || status.gptConnected);
 
@@ -326,7 +338,7 @@ export function OnboardingExperience({
     setWearableSource(value);
     setUseCases((current) => {
       const withoutRecovery = current.filter((item) => item !== "recovery");
-      return value === "whoop" ? Array.from(new Set([...withoutRecovery, "recovery"])) : withoutRecovery;
+      return value === "whoop" || value === "oura" ? Array.from(new Set([...withoutRecovery, "recovery"])) : withoutRecovery;
     });
   }
 
@@ -634,6 +646,10 @@ export function OnboardingExperience({
 
                   {task.key === "whoop" && task.state !== "complete" ? (
                     <a className="button secondary" href="/api/whoop/connect?next=/onboarding?phase=setup">Connect WHOOP</a>
+                  ) : null}
+
+                  {task.key === "oura" && task.state !== "complete" ? (
+                    <a className="button secondary" href="/api/oura/connect?next=/onboarding?phase=setup">Connect Oura</a>
                   ) : null}
 
                   {task.key === "hevy" && task.state !== "complete" ? (

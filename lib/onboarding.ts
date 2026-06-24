@@ -156,6 +156,7 @@ export async function getOnboardingSetupStatus(userId: string) {
     sharedGptUrl,
     sharedGptClientId,
     whoopConnected: connected.has(IntegrationProvider.WHOOP),
+    ouraConnected: connected.has(IntegrationProvider.OURA),
     hevyConnected: connected.has(IntegrationProvider.HEVY),
     gptConnected: Boolean(gptRefreshToken),
   };

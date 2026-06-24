@@ -37,9 +37,17 @@ model User {
   timezone         String   @default("America/New_York")
   unitSystem       String   @default("imperial")
   enabledModules   String[] @default(["nutrition", "coach", "training", "recovery"])
+  heightCm         Float?
+  age              Int?
+  activityLevel    String   @default("moderate")
   bodyWeightLb     Float?
   calorieGoal      Int      @default(3000)
   proteinGoalPerLb Float    @default(0.8)
+  proteinGoalG     Int?
+  carbsGoalG       Int      @default(360)
+  fatGoalG         Int      @default(80)
+  deletionRequestedAt DateTime?
+  deletionScheduledFor DateTime?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -74,6 +82,26 @@ model AuthAccount {
 
   @@unique([provider, providerAccountId])
   @@index([userId])
+}
+
+model WaitlistEntry {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  displayName String?
+  status      String   @default("requested")
+  source      String   @default("signup")
+  note        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model IntegrationToken {
@@ -206,12 +234,15 @@ model DailyNutrition {
 }
 
 model BodyWeightLog {
-  id         String   @id @default(cuid())
-  userId     String
-  measuredAt DateTime
-  weightKg   Float
-  source     String
-  createdAt  DateTime @default(now())
+  id             String   @id @default(cuid())
+  userId         String
+  measuredAt     DateTime
+  weightKg       Float
+  leanMassKg     Float?
+  fatPercent     Float?
+  rawMeasurement Json?
+  source         String
+  createdAt      DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

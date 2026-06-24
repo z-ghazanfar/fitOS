@@ -1,4 +1,6 @@
-import { requireUser } from "@/lib/auth/session";
+import { redirect } from "next/navigation";
+import { getSessionUser, hasCompletedOnboarding } from "@/lib/auth/session";
+import { LandingWrapper } from "@/app/components/landing-wrapper";
 import { prisma } from "@/lib/prisma";
 import { addUtcDays, appTimeZone, displayDate, displayDateTime, kgToLb, localDateKey, yyyyMmDd } from "@/lib/dates";
 import { InteractiveChart, NutritionDensityChart } from "@/app/components/interactive-chart";
@@ -56,7 +58,14 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ notice?: string; error?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await getSessionUser();
+  if (!user) {
+    return <LandingWrapper />;
+  }
+  if (!hasCompletedOnboarding(user)) {
+    redirect("/onboarding");
+  }
+
   const params = await searchParams;
   const today = nutritionDateFromKey(nutritionDateKey(new Date()));
   const monthStart = addUtcDays(today, -29);
@@ -95,9 +104,9 @@ export default async function DashboardPage({
   const latestWhoopWeight = [...whoop].reverse().find((item) => item.weightKg)?.weightKg ?? null;
   const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? latestWhoopWeight;
   const proteinGoal = latestWeightKg
-    ? Math.round(kgToLb(latestWeightKg) * user.proteinGoalPerLb)
+    ? (user.proteinGoalG ?? Math.round(kgToLb(latestWeightKg) * user.proteinGoalPerLb))
     : user.bodyWeightLb
-      ? Math.round(user.bodyWeightLb * user.proteinGoalPerLb)
+      ? (user.proteinGoalG ?? Math.round(user.bodyWeightLb * user.proteinGoalPerLb))
       : null;
   const todayNutrition = nutrition.find((day) => yyyyMmDd(day.date) === yyyyMmDd(today));
   const calorieProgress = ((todayNutrition?.calories ?? 0) / user.calorieGoal) * 100;
@@ -125,7 +134,12 @@ export default async function DashboardPage({
   const weightPoints = dailyWeights.map((weight) => ({
     label: weight.date,
     values: { weight: weight.weightLb },
-    detail: `${displayDateTime(weight.measuredAt, { includeYear: true })}: ${weight.weightLb.toFixed(1)} lb${weight.samples > 1 ? ` (${weight.samples} samples)` : ""}`,
+    detail: [
+      `${displayDateTime(weight.measuredAt, { includeYear: true })}: ${weight.weightLb.toFixed(1)} lb`,
+      weight.leanMassLb == null ? null : `${weight.leanMassLb.toFixed(1)} lb lean mass`,
+      weight.fatPercent == null ? null : `${weight.fatPercent.toFixed(1)}% body fat`,
+      weight.samples > 1 ? `${weight.samples} samples` : null,
+    ].filter(Boolean).join(" / "),
   }));
   const recentNutrition = nutrition.filter((day) => day.calories > 0).slice(-14);
   const avgCalories = average(recentNutrition.map((day) => day.calories));
@@ -353,7 +367,12 @@ export default async function DashboardPage({
               series={[{ key: "weight", label: "Bodyweight", color: "#b4c5ff", unit: "lb", decimals: 1, zeroBaseline: false, yAxisStep: 2, yAxisDecimals: 0 }]}
             />
           ) : (
-            <EmptyState title="Historical weight needs import" detail="Import Apple Health history in Settings." />
+            <EmptyState title="Historical weight needs import" detail="Sync Hevy body measurements or import simple date/weight CSV history.">
+              <a className="button secondary" href="/settings#weight-import">
+                <span className="material-symbols-outlined" aria-hidden="true">scale</span>
+                Import Weight CSV
+              </a>
+            </EmptyState>
           )}
         </Panel>
 

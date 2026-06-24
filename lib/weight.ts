@@ -3,6 +3,8 @@ import { kgToLb, yyyyMmDd } from "@/lib/dates";
 type BodyWeightLike = {
   measuredAt: Date;
   weightKg: number;
+  leanMassKg?: number | null;
+  fatPercent?: number | null;
   source: string;
 };
 
@@ -11,11 +13,16 @@ export type DailyWeightPoint = {
   measuredAt: Date;
   weightKg: number;
   weightLb: number;
+  leanMassKg: number | null;
+  leanMassLb: number | null;
+  fatPercent: number | null;
   source: string;
   samples: number;
 };
 
 function sourcePriority(source: string) {
+  if (source === "hevy_body_measurement") return 4;
+  if (source === "body_composition_csv_import") return 3;
   if (source === "renpho_csv_import") return 3;
   if (source === "apple_health_shortcut") return 2;
   if (source === "manual_weight_import") return 1;
@@ -33,15 +40,17 @@ export function dailyWeightPoints(weights: BodyWeightLike[]) {
       measuredAt: weight.measuredAt,
       weightKg: weight.weightKg,
       weightLb: kgToLb(weight.weightKg),
+      leanMassKg: weight.leanMassKg ?? null,
+      leanMassLb: weight.leanMassKg == null ? null : kgToLb(weight.leanMassKg),
+      fatPercent: weight.fatPercent ?? null,
       source: weight.source,
       samples: (current?.samples ?? 0) + 1,
     };
 
-    if (
-      !current ||
-      weight.measuredAt > current.measuredAt ||
-      (weight.measuredAt.getTime() === current.measuredAt.getTime() && sourcePriority(weight.source) > sourcePriority(current.source))
-    ) {
+    const priority = sourcePriority(weight.source);
+    const currentPriority = current ? sourcePriority(current.source) : -1;
+
+    if (!current || priority > currentPriority || (priority === currentPriority && weight.measuredAt > current.measuredAt)) {
       byDate.set(date, next);
     } else {
       current.samples += 1;

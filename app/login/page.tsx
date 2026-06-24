@@ -54,11 +54,13 @@ export default async function LoginPage({
     <main className="login-wrap">
       <div className="login-orb" aria-hidden="true" />
       <form action={login} className="login-card">
-        <p className="eyebrow">Private command center</p>
-        <h1>FitOS</h1>
-        <p>Sign in to your luxury fitness operating system for training, nutrition, recovery, and bodyweight decisions.</p>
+        <div className="login-brand-lockup">
+          <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
+        </div>
+        <p>Sign in to your personal fitness operating system for training, nutrition, recovery, and bodyweight decisions.</p>
         <div className="form-stack">
           <a className="button secondary google-button" href={googleHref}>
+            <img src="/logos/google.svg" alt="" aria-hidden="true" />
             Continue with Google
           </a>
           <div className="auth-divider">or</div>
@@ -77,7 +79,11 @@ export default async function LoginPage({
             <a className="auth-link" href={signupHref}>
               Create an account
             </a>
-          ) : null}
+          ) : (
+            <a className="auth-link" href={signupHref}>
+              Request beta access
+            </a>
+          )}
         </div>
       </form>
     </main>

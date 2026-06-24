@@ -207,6 +207,21 @@ export async function approveWaitlistEntryAction(formData: FormData) {
   redirect("/settings?notice=Waitlist%20request%20approved.");
 }
 
+export async function rejectWaitlistEntryAction(formData: FormData) {
+  await requireOwner();
+  const entryId = String(formData.get("entryId") ?? "");
+  if (!entryId) {
+    redirect("/settings?error=Waitlist%20request%20not%20found.");
+  }
+
+  await prisma.waitlistEntry.update({
+    where: { id: entryId },
+    data: { status: "rejected" },
+  });
+
+  redirect("/settings?notice=Waitlist%20request%20rejected.");
+}
+
 export async function createOAuthClientAction(formData: FormData) {
   await requireOwner();
   const name = String(formData.get("name") ?? "FitOS Shared GPT").trim() || "FitOS Shared GPT";

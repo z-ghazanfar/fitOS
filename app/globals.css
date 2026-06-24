@@ -2764,6 +2764,190 @@ label {
   grid-column: 1 / -1;
 }
 
+.admin-summary-panel {
+  align-content: start;
+}
+
+.admin-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.admin-summary-strip span {
+  display: grid;
+  gap: 5px;
+  min-height: 76px;
+  align-content: center;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.026);
+}
+
+.admin-summary-strip b {
+  color: var(--text);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.admin-modal-trigger {
+  width: fit-content;
+}
+
+.admin-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: start center;
+  padding: 7vh 18px 24px;
+  background:
+    radial-gradient(circle at 50% 8%, rgba(180, 197, 255, 0.12), transparent 35%),
+    rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(12px);
+}
+
+.admin-modal {
+  width: min(980px, 100%);
+  max-height: min(780px, 86vh);
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 16px;
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 10px;
+  background: rgba(18, 18, 20, 0.97);
+  box-shadow: 0 28px 90px rgba(0, 0, 0, 0.48);
+}
+
+.admin-modal-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  align-items: flex-start;
+}
+
+.admin-modal-header h2 {
+  margin: 4px 0 0;
+  font-size: 28px;
+  letter-spacing: 0;
+}
+
+.icon-button {
+  width: 44px;
+  padding: 0;
+  flex: 0 0 auto;
+}
+
+.admin-command-bar {
+  display: grid;
+  grid-template-columns: minmax(260px, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.admin-filter-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-filter-tabs button {
+  min-height: 38px;
+  padding: 8px 11px;
+  border-color: var(--line);
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.035);
+  box-shadow: none;
+}
+
+.admin-filter-tabs button.active {
+  color: var(--primary);
+  border-color: rgba(180, 197, 255, 0.38);
+  background: rgba(180, 197, 255, 0.09);
+}
+
+.admin-modal-list {
+  min-height: 0;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding-right: 2px;
+}
+
+.admin-modal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 14px;
+  align-items: center;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.admin-modal-row strong,
+.admin-modal-row span,
+.admin-modal-row small {
+  display: block;
+}
+
+.admin-modal-row strong {
+  font-size: 17px;
+}
+
+.admin-modal-row span,
+.admin-modal-row small {
+  margin-top: 4px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.admin-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+  font-weight: 750;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.admin-status-badge.good {
+  color: var(--secondary);
+  border-color: rgba(78, 222, 163, 0.32);
+  background: rgba(78, 222, 163, 0.07);
+}
+
+.admin-status-badge.pending {
+  color: var(--tertiary);
+  border-color: rgba(255, 185, 95, 0.34);
+  background: rgba(255, 185, 95, 0.075);
+}
+
+.admin-status-badge.bad {
+  color: var(--danger);
+  border-color: rgba(255, 139, 131, 0.32);
+  background: rgba(255, 139, 131, 0.075);
+}
+
+.admin-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .onboarding-shell {
   display: grid;
   gap: 16px;
@@ -4322,6 +4506,26 @@ code {
   .import-grid,
   .target-form-grid {
     grid-template-columns: 1fr;
+  }
+
+  .admin-summary-strip,
+  .admin-command-bar,
+  .admin-modal-row {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-modal-backdrop {
+    padding: 12px;
+    place-items: stretch;
+  }
+
+  .admin-modal {
+    max-height: calc(100vh - 24px);
+  }
+
+  .admin-filter-tabs,
+  .admin-row-actions {
+    justify-content: flex-start;
   }
 
   .onboarding-topbar {

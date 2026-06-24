@@ -6,10 +6,7 @@ import { requireOnboardedUser } from "@/lib/auth/session";
 import { oauthScopes } from "@/lib/auth/oauth";
 import { prisma } from "@/lib/prisma";
 import {
-  approveWaitlistEntryAction,
   createOAuthClientAction,
-  createUserAction,
-  disableUserAction,
   importNutritionCsvAction,
   importWeightCsvAction,
   saveNutritionGoalsAction,
@@ -19,10 +16,9 @@ import {
   saveHevyKeyAction,
   saveOnboardingPreferencesAction,
   saveSharedGptConfigAction,
-  restoreUserAction,
-  scheduleUserDeletionAction,
 } from "@/app/actions";
 import { AppFrame } from "@/app/components/app-frame";
+import { OwnerAdminOverlays } from "@/app/components/owner-admin-overlays";
 import { CommandHeader, Panel, StatusPill } from "@/app/components/ui-primitives";
 import { displayDateTime } from "@/lib/dates";
 import { getSharedGptConfig, onboardingSelectionsFromModules } from "@/lib/onboarding";
@@ -556,6 +552,25 @@ export default async function SettingsPage({
   const usesGarmin = modules.has("garmin");
   const usesRecovery = modules.has("recovery") || usesWhoop || usesAppleHealth || usesOura || usesGarmin;
   const usesWeightImport = usesNutrition || usesTraining || usesRecovery;
+  const activeUserCount = users.filter((account) => !account.disabledAt && !account.deletionScheduledFor).length;
+  const pendingWaitlistCount = waitlistEntries.filter((entry) => entry.status === "requested").length;
+  const ownerAdminUsers = users.map((account) => ({
+    id: account.id,
+    email: account.email,
+    displayName: account.displayName,
+    role: account.role,
+    disabledAt: account.disabledAt?.toISOString() ?? null,
+    deletionScheduledFor: account.deletionScheduledFor?.toISOString() ?? null,
+    isCurrentUser: account.id === user.id,
+  }));
+  const ownerAdminWaitlistEntries = waitlistEntries.map((entry) => ({
+    id: entry.id,
+    email: entry.email,
+    displayName: entry.displayName,
+    note: entry.note,
+    status: entry.status,
+    createdAt: entry.createdAt.toISOString(),
+  }));
   const weightValue = user.bodyWeightLb == null ? "" : user.unitSystem === "metric" ? (user.bodyWeightLb / 2.2046226218).toFixed(1) : user.bodyWeightLb.toFixed(1);
   const heightValue = user.heightCm == null ? "" : user.unitSystem === "metric" ? user.heightCm.toFixed(0) : (user.heightCm / 2.54).toFixed(0);
   const proteinGoal = user.proteinGoalG ?? (user.bodyWeightLb ? Math.round(user.bodyWeightLb * user.proteinGoalPerLb) : "");
@@ -949,110 +964,12 @@ export default async function SettingsPage({
               <h2>Team, GPT OAuth, and infrastructure</h2>
             </div>
 
-            <Panel title="Invite-Only Users" className="span-7 settings-panel" meta={<StatusPill>{users.length} accounts</StatusPill>}>
-              <form className="form-stack" action={createUserAction}>
-                <div className="two-col">
-                  <label>
-                    Email
-                    <input name="email" type="email" placeholder="friend@example.com" required />
-                  </label>
-                  <label>
-                    Display name
-                    <input name="displayName" placeholder="Friend name" />
-                  </label>
-                  <label>
-                    Role
-                    <select name="role" defaultValue="member">
-                      <option value="member">Member</option>
-                      <option value="owner">Owner</option>
-                    </select>
-                  </label>
-                  <label>
-                    Unit system
-                    <select name="unitSystem" defaultValue="imperial">
-                      <option value="imperial">Imperial</option>
-                      <option value="metric">Metric</option>
-                    </select>
-                  </label>
-                </div>
-                <label>
-                  Timezone
-                  <input name="timezone" defaultValue="America/New_York" />
-                </label>
-                <button type="submit">Create User</button>
-              </form>
-
-              <div className="table-list">
-                {users.map((account) => {
-                  const deletionPending = Boolean(account.deletionScheduledFor);
-                  const canManage = account.id !== user.id;
-                  return (
-                    <div className="compact-row user-admin-row" key={account.id}>
-                      <span>
-                        {account.displayName || account.email}
-                        <small className="muted"> {account.role}</small>
-                        {deletionPending && account.deletionScheduledFor ? (
-                          <small className="muted user-retention-note">Data retained until {displayDateTime(account.deletionScheduledFor)}.</small>
-                        ) : null}
-                      </span>
-                      <b className={deletionPending || account.disabledAt ? "danger-text" : "secondary-text"}>
-                        {deletionPending ? "deletion pending" : account.disabledAt ? "disabled" : "active"}
-                      </b>
-                      {canManage ? (
-                        <div className="user-admin-actions">
-                          {!account.disabledAt ? (
-                            <form action={disableUserAction}>
-                              <input name="userId" type="hidden" value={account.id} />
-                              <button className="warning" type="submit">Disable</button>
-                            </form>
-                          ) : null}
-                          {deletionPending ? (
-                            <form action={restoreUserAction}>
-                              <input name="userId" type="hidden" value={account.id} />
-                              <button className="secondary" type="submit">Restore</button>
-                            </form>
-                          ) : (
-                            <details className="danger-confirm">
-                              <summary>Delete</summary>
-                              <div>
-                                <p>Disable this account now and keep its data recoverable for 30 days.</p>
-                                <form action={scheduleUserDeletionAction}>
-                                  <input name="userId" type="hidden" value={account.id} />
-                                  <button className="danger" type="submit">Confirm delete</button>
-                                </form>
-                              </div>
-                            </details>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            </Panel>
-
-            <Panel title="Beta Waitlist" className="span-5 settings-panel" meta={<StatusPill>{waitlistEntries.length} requests</StatusPill>}>
-              <p className="muted">People who requested access from the invite-only signup page.</p>
-              <div className="table-list">
-                {waitlistEntries.map((entry) => (
-                  <div className="compact-row waitlist-row" key={entry.id}>
-                    <span>
-                      {entry.displayName || entry.email}
-                      <small className="muted"> {entry.email}</small>
-                    </span>
-                    <b className="secondary-text">{entry.status}</b>
-                    {entry.note ? <small className="muted waitlist-note">{entry.note}</small> : null}
-                    {entry.status === "requested" ? (
-                      <form className="waitlist-approve-form" action={approveWaitlistEntryAction}>
-                        <input name="entryId" type="hidden" value={entry.id} />
-                        <button type="submit">Approve</button>
-                      </form>
-                    ) : null}
-                  </div>
-                ))}
-                {!waitlistEntries.length ? <p className="muted">No waitlist requests yet.</p> : null}
-              </div>
-            </Panel>
+            <OwnerAdminOverlays
+              users={ownerAdminUsers}
+              waitlistEntries={ownerAdminWaitlistEntries}
+              activeUserCount={activeUserCount}
+              pendingWaitlistCount={pendingWaitlistCount}
+            />
 
             <Panel title="Shared GPT Setup" className="span-5 settings-panel" meta={<StatusPill>Onboarding</StatusPill>}>
               <p className="muted">

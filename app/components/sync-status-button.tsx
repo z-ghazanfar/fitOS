@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 type SyncState = "idle" | "syncing" | "synced" | "error";
@@ -10,6 +11,7 @@ type SyncResponse = {
 };
 
 export function SyncStatusButton() {
+  const router = useRouter();
   const [state, setState] = useState<SyncState>("idle");
   const [message, setMessage] = useState<string>("");
 
@@ -26,6 +28,7 @@ export function SyncStatusButton() {
         throw new Error(providerErrors[0] ?? body?.error ?? "Sync failed");
       }
       setState("synced");
+      router.refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Sync failed");
       setState("error");

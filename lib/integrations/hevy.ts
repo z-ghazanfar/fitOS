@@ -1,6 +1,7 @@
 import { IntegrationProvider } from "@prisma/client";
 import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { prisma } from "@/lib/prisma";
+import { movementKey } from "@/lib/movement";
 
 const baseUrl = "https://api.hevyapp.com";
 
@@ -48,6 +49,51 @@ type PaginatedBodyMeasurements = {
   page?: number;
   page_count?: number;
   body_measurements?: HevyBodyMeasurement[];
+};
+
+type HevyRoutineSet = {
+  index?: number;
+  type?: string;
+  weight_kg?: number | null;
+  reps?: number | null;
+  rpe?: number | null;
+  rep_range?: { start?: number | null; end?: number | null } | null;
+};
+
+type HevyRoutineExercise = {
+  index?: number;
+  title?: string;
+  notes?: string | null;
+  exercise_template_id?: string | null;
+  supersets_id?: number | null;
+  superset_id?: number | null;
+  sets?: HevyRoutineSet[];
+};
+
+type HevyRoutine = {
+  id: string;
+  title?: string;
+  folder_id?: number | string | null;
+  updated_at?: string | null;
+  exercises?: HevyRoutineExercise[];
+};
+
+type PaginatedRoutines = {
+  page?: number;
+  page_count?: number;
+  routines?: HevyRoutine[];
+};
+
+type HevyRoutineFolder = {
+  id: number | string;
+  index?: number | null;
+  title?: string | null;
+};
+
+type PaginatedRoutineFolders = {
+  page?: number;
+  page_count?: number;
+  routine_folders?: HevyRoutineFolder[];
 };
 
 async function getHevyApiKey(userId: string) {
@@ -212,6 +258,135 @@ async function upsertWorkout(userId: string, workout: HevyWorkout) {
   }
 }
 
+function parseRoutineExercise(exercise: HevyRoutineExercise, index: number) {
+  const rawSets = exercise.sets ?? [];
+  const sets = rawSets.map((set, i) => {
+    const repStart = set.rep_range?.start ?? set.reps ?? null;
+    const repEnd = set.rep_range?.end ?? set.reps ?? null;
+    return {
+      index: set.index ?? i,
+      type: set.type ?? "normal",
+      weightKg: set.weight_kg ?? null,
+      reps: set.reps ?? null,
+      repStart,
+      repEnd,
+      rpe: set.rpe ?? null,
+    };
+  });
+
+  const workingSets = sets.filter((set) => set.type !== "warmup");
+  const repTargets = workingSets
+    .map((set) => [set.repStart, set.repEnd])
+    .flat()
+    .filter((value): value is number => typeof value === "number" && value > 0);
+  const rpeValues = workingSets.map((set) => set.rpe).filter((value): value is number => typeof value === "number");
+
+  return {
+    exerciseIndex: exercise.index ?? index,
+    exerciseTemplateId: exercise.exercise_template_id ?? null,
+    exerciseTitle: exercise.title ?? "Untitled exercise",
+    movementKey: movementKey(exercise.title ?? ""),
+    supersetId: exercise.supersets_id ?? exercise.superset_id ?? null,
+    notes: exercise.notes ?? null,
+    setCount: workingSets.length,
+    repLow: repTargets.length ? Math.min(...repTargets) : null,
+    repHigh: repTargets.length ? Math.max(...repTargets) : null,
+    rpe: rpeValues.length ? rpeValues[0] : null,
+    sets,
+  };
+}
+
+export async function syncHevyRoutines(userId: string) {
+  // Folder titles + ordering give us a stable, user-defined sequence for the split.
+  const folders = new Map<string, { title: string | null; index: number }>();
+  try {
+    let folderPage = 1;
+    let folderPageCount = 1;
+    do {
+      const response = await hevyFetch<PaginatedRoutineFolders>(userId, `/v1/routine_folders?page=${folderPage}&pageSize=10`);
+      folderPageCount = response.page_count ?? 1;
+      for (const folder of response.routine_folders ?? []) {
+        folders.set(String(folder.id), { title: folder.title ?? null, index: folder.index ?? 0 });
+      }
+      folderPage += 1;
+    } while (folderPage <= folderPageCount);
+  } catch {
+    // Folders are optional; routines without folders still sync.
+  }
+
+  const fetched: HevyRoutine[] = [];
+  let page = 1;
+  let pageCount = 1;
+  do {
+    const response = await hevyFetch<PaginatedRoutines>(userId, `/v1/routines?page=${page}&pageSize=10`);
+    pageCount = response.page_count ?? 1;
+    fetched.push(...(response.routines ?? []));
+    page += 1;
+  } while (page <= pageCount);
+
+  let imported = 0;
+  for (let position = 0; position < fetched.length; position += 1) {
+    const routine = fetched[position];
+    const folder = routine.folder_id != null ? folders.get(String(routine.folder_id)) : undefined;
+    // Order by folder index first (keeps folder grouping), then by API order.
+    const orderIndex = (folder?.index ?? 0) * 1000 + position;
+
+    const saved = await prisma.hevyRoutine.upsert({
+      where: { userId_externalId: { userId, externalId: routine.id } },
+      update: {
+        title: routine.title ?? "Untitled routine",
+        folderId: routine.folder_id != null ? String(routine.folder_id) : null,
+        folderTitle: folder?.title ?? null,
+        orderIndex,
+        updatedAtExternal: routine.updated_at ? new Date(routine.updated_at) : null,
+        raw: routine as never,
+      },
+      create: {
+        userId,
+        externalId: routine.id,
+        title: routine.title ?? "Untitled routine",
+        folderId: routine.folder_id != null ? String(routine.folder_id) : null,
+        folderTitle: folder?.title ?? null,
+        orderIndex,
+        updatedAtExternal: routine.updated_at ? new Date(routine.updated_at) : null,
+        raw: routine as never,
+      },
+    });
+
+    // Replace exercises wholesale so adds/removes/reorders in Hevy become ground truth.
+    await prisma.hevyRoutineExercise.deleteMany({ where: { routineId: saved.id } });
+    const parsed = (routine.exercises ?? []).map((exercise, index) => parseRoutineExercise(exercise, index));
+    if (parsed.length) {
+      await prisma.hevyRoutineExercise.createMany({
+        data: parsed.map((exercise) => ({
+          userId,
+          routineId: saved.id,
+          exerciseIndex: exercise.exerciseIndex,
+          exerciseTemplateId: exercise.exerciseTemplateId,
+          exerciseTitle: exercise.exerciseTitle,
+          movementKey: exercise.movementKey,
+          supersetId: exercise.supersetId,
+          notes: exercise.notes,
+          setCount: exercise.setCount,
+          repLow: exercise.repLow,
+          repHigh: exercise.repHigh,
+          rpe: exercise.rpe,
+          sets: exercise.sets as never,
+        })),
+      });
+    }
+    imported += 1;
+  }
+
+  // Drop routines that no longer exist in Hevy.
+  const keepIds = fetched.map((routine) => routine.id);
+  await prisma.hevyRoutine.deleteMany({
+    where: { userId, externalId: keepIds.length ? { notIn: keepIds } : undefined },
+  });
+
+  return { routines: imported };
+}
+
 export async function syncHevyBodyMeasurements(userId: string) {
   let page = 1;
   let imported = 0;
@@ -266,8 +441,12 @@ export async function syncHevyBackfill(userId: string) {
   });
 
   const bodyMeasurements = await syncHevyBodyMeasurements(userId);
+  const routines = await syncHevyRoutines(userId).catch((error) => {
+    console.error("[hevy] routine sync failed", { userId, message: error instanceof Error ? error.message : "unknown" });
+    return { routines: 0 };
+  });
 
-  return { imported, bodyMeasurements: bodyMeasurements.imported };
+  return { imported, bodyMeasurements: bodyMeasurements.imported, routines: routines.routines };
 }
 
 export async function syncHevyEvents(userId: string) {
@@ -318,6 +497,10 @@ export async function syncHevyEvents(userId: string) {
   });
 
   const bodyMeasurements = await syncHevyBodyMeasurements(userId);
+  const routines = await syncHevyRoutines(userId).catch((error) => {
+    console.error("[hevy] routine sync failed", { userId, message: error instanceof Error ? error.message : "unknown" });
+    return { routines: 0 };
+  });
 
-  return { updated, deleted, bodyMeasurements: bodyMeasurements.imported };
+  return { updated, deleted, bodyMeasurements: bodyMeasurements.imported, routines: routines.routines };
 }

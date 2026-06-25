@@ -13,7 +13,7 @@ import {
   SectionHeader,
   StatusPill,
 } from "@/app/components/ui-primitives";
-import { dailyWeightPoints, weeklyWeightRateLb } from "@/lib/weight";
+import { dailyWeightPoints } from "@/lib/weight";
 import { generateRecommendationsAction } from "@/app/actions";
 import { nextTrainingSplitAfterWorkoutTitle, splitFromWorkoutTitle } from "@/lib/training-split";
 import { nutritionDateFromKey, nutritionDateKey } from "@/lib/nutrition";
@@ -25,6 +25,7 @@ import {
   recoveryDateKey,
   recoverySourceLabels,
 } from "@/lib/recovery";
+import { estimateAdaptiveMaintenance } from "@/lib/energy-maintenance";
 
 function formatLb(kg?: number | null) {
   return kg ? `${kgToLb(kg).toFixed(1)} lb` : "--";
@@ -119,10 +120,11 @@ export default async function DashboardPage({
         : [];
 
   const dailyWeights = dailyWeightPoints(weights);
+  const latestLoggedWeightKg = weights.at(-1)?.weightKg ?? null;
   const latestWorkout = workouts[0];
   const nextSplit = nextTrainingSplitAfterWorkoutTitle(latestWorkout?.title);
   const latestWearableWeight = [...recovery].reverse().find((item) => item.weightKg)?.weightKg ?? null;
-  const latestWeightKg = dailyWeights.at(-1)?.weightKg ?? latestWearableWeight;
+  const latestWeightKg = latestLoggedWeightKg ?? dailyWeights.at(-1)?.weightKg ?? latestWearableWeight;
   const proteinGoal = latestWeightKg
     ? (user.proteinGoalG ?? Math.round(kgToLb(latestWeightKg) * user.proteinGoalPerLb))
     : user.bodyWeightLb
@@ -161,21 +163,19 @@ export default async function DashboardPage({
       weight.samples > 1 ? `${weight.samples} samples` : null,
     ].filter(Boolean).join(" / "),
   }));
-  const recentNutrition = nutrition.filter((day) => day.calories > 0).slice(-14);
-  const avgCalories = average(recentNutrition.map((day) => day.calories));
-  const weightRate = weeklyWeightRateLb(dailyWeights);
-  const estimatedDailySurplus = weightRate == null ? null : Math.round((weightRate * 3500) / 7);
-  const impliedMaintenance = avgCalories == null || estimatedDailySurplus == null ? null : Math.round(avgCalories - estimatedDailySurplus);
+  const maintenance = estimateAdaptiveMaintenance(nutrition, dailyWeights, today);
+  const avgCalories = maintenance.averageCalories;
+  const weightRate = maintenance.weightTrendLbPerWeek;
   const avgLoad = average(recovery.slice(-14).map((day) => day.loadScore ?? 0).filter(Boolean));
   const avgSleep = average(recovery.slice(-14).map((day) => day.sleepScore ?? 0).filter(Boolean));
   const energyNarrative =
-    weightRate == null || avgCalories == null
+    maintenance.kcal == null || weightRate == null || avgCalories == null
       ? "Track more calorie days and weigh-ins to estimate whether you are cutting, maintaining, or gaining."
       : weightRate > 0.25
-        ? `You are gaining at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
+        ? `Smoothed weight is gaining at ${formatRate(weightRate)} while you average ${Math.round(avgCalories).toLocaleString()} kcal/day.`
         : weightRate < -0.25
-          ? `You are losing at ${formatRate(weightRate)} while averaging ${Math.round(avgCalories).toLocaleString()} kcal/day.`
-          : `Your weight is stable near ${Math.round(avgCalories).toLocaleString()} kcal/day.`;
+          ? `Smoothed weight is losing at ${formatRate(weightRate)} while you average ${Math.round(avgCalories).toLocaleString()} kcal/day.`
+          : `Smoothed weight is stable near ${maintenance.kcal.toLocaleString()} kcal/day.`;
   const recoveryChartPoints = recovery.map((day) => ({
     label: recoveryDateKey(day),
     detail: `${displayDate(day.date, { includeYear: true })}: ${day.readinessScore == null ? "--" : `${Math.round(day.readinessScore)}% readiness`}, ${day.loadScore == null ? "--" : `${day.loadScore.toFixed(1)} ${recoveryLabels.loadLabel.toLowerCase()}`}`,
@@ -331,14 +331,14 @@ export default async function DashboardPage({
 
         <Panel
           eyebrow="Analytics"
-          title="Weight vs. Calories"
+          title="Maintenance Estimate"
           className="span-4"
           meta={<StatusPill tone={trendTone(weightRate) as "good" | "warn" | "bad"}>{formatRate(weightRate)}</StatusPill>}
         >
           <div className="maintenance-card">
-            <span>Inferred Metric</span>
-            <strong>{impliedMaintenance ? impliedMaintenance.toLocaleString() : "--"} kcal</strong>
-            <small>Estimated maintenance</small>
+            <span>Recommended Maintenance</span>
+            <strong>{maintenance.kcal ? maintenance.kcal.toLocaleString() : "--"} kcal</strong>
+            <small>{maintenance.confidence} confidence from recent weight + calories</small>
           </div>
           <p className="muted">{energyNarrative}</p>
           <div className="table-list">

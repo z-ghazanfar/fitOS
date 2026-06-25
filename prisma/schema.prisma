@@ -65,6 +65,8 @@ model User {
   whoopWebhookEvents      WhoopWebhookEvent[]
   hevyWorkouts            HevyWorkout[]
   hevyExerciseSets        HevyExerciseSet[]
+  hevyRoutines            HevyRoutine[]
+  hevyRoutineExercises    HevyRoutineExercise[]
   exerciseRecommendations ExerciseRecommendation[]
   syncStates              SyncState[]
   coachProfile            CoachProfile?
@@ -367,6 +369,50 @@ model HevyExerciseSet {
   @@index([userId, exerciseTemplateId, performedAt])
 }
 
+model HevyRoutine {
+  id                String                @id @default(cuid())
+  userId            String
+  externalId        String
+  title             String
+  folderId          String?
+  folderTitle       String?
+  orderIndex        Int                   @default(0)
+  updatedAtExternal DateTime?
+  raw               Json
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exercises HevyRoutineExercise[]
+
+  @@unique([userId, externalId])
+  @@index([userId, orderIndex])
+}
+
+model HevyRoutineExercise {
+  id                 String   @id @default(cuid())
+  userId             String
+  routineId          String
+  exerciseIndex      Int
+  exerciseTemplateId String?
+  exerciseTitle      String
+  movementKey        String
+  supersetId         Int?
+  notes              String?
+  setCount           Int      @default(0)
+  repLow             Int?
+  repHigh            Int?
+  rpe                Float?
+  sets               Json
+  createdAt          DateTime @default(now())
+
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routine HevyRoutine @relation(fields: [routineId], references: [id], onDelete: Cascade)
+
+  @@unique([routineId, exerciseIndex])
+  @@index([userId, movementKey])
+}
+
 model ExerciseRecommendation {
   id                 String   @id @default(cuid())
   userId             String
@@ -374,10 +420,14 @@ model ExerciseRecommendation {
   recommendationDate DateTime
   exerciseTemplateId String?
   exerciseTitle      String
+  movementKey        String?
+  routineExternalId  String?
+  slotIndex          Int?
   targetWeightKg     Float?
   targetSets         Int
   targetRepsMin      Int
   targetRepsMax      Int
+  setPlan            Json?
   rationale          String
   status             String   @default("active")
   createdAt          DateTime @default(now())

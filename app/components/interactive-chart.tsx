@@ -286,6 +286,7 @@ export function NutritionDensityChart({
   title = "Nutrition density",
   defaultRangeDays = 30,
   showRangeToggle = false,
+  excludeCurrentDayFromSummary = false,
 }: {
   points: ChartPoint[];
   calorieGoal: number;
@@ -293,23 +294,28 @@ export function NutritionDensityChart({
   title?: string;
   defaultRangeDays?: 7 | 30 | 90;
   showRangeToggle?: boolean;
+  excludeCurrentDayFromSummary?: boolean;
 }) {
   const [rangeDays, setRangeDays] = useState(defaultRangeDays);
   const visiblePoints = useMemo(() => points.slice(-rangeDays), [points, rangeDays]);
+  const summaryPoints = useMemo(
+    () => (excludeCurrentDayFromSummary ? visiblePoints.slice(0, -1) : visiblePoints),
+    [excludeCurrentDayFromSummary, visiblePoints],
+  );
   const summary = useMemo(() => {
-    const calorieValues = visiblePoints.map((point) => point.values.calories).filter((value): value is number => value != null);
-    const proteinValues = visiblePoints.map((point) => point.values.protein).filter((value): value is number => value != null);
-    const loggedDays = visiblePoints.filter((point) => point.values.calories != null || point.values.protein != null).length;
+    const calorieValues = summaryPoints.map((point) => point.values.calories).filter((value): value is number => value != null);
+    const proteinValues = summaryPoints.map((point) => point.values.protein).filter((value): value is number => value != null);
+    const loggedDays = summaryPoints.filter((point) => point.values.calories != null || point.values.protein != null).length;
     const averageCalories = averageValue(calorieValues);
     const averageProtein = averageValue(proteinValues);
 
     return {
       loggedDays,
-      totalDays: visiblePoints.length,
+      totalDays: summaryPoints.length,
       averageCalories,
       averageProtein,
     };
-  }, [visiblePoints]);
+  }, [summaryPoints]);
   const data = useMemo(
     () =>
       visiblePoints.map((point) => ({
@@ -358,7 +364,7 @@ export function NutritionDensityChart({
           <strong>
             {summary.loggedDays}/{summary.totalDays}
           </strong>
-          <small>Days in selected range</small>
+          <small>{excludeCurrentDayFromSummary ? "Completed days; today excluded" : "Days in selected range"}</small>
         </div>
       </div>
       <div className="chart-stage polished-chart nutrition-density-chart" role="img" aria-label={title}>

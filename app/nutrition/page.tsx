@@ -121,6 +121,7 @@ export default async function NutritionPage({
             proteinGoal={proteinGoal || undefined}
             title="Caloric and protein stability"
             showRangeToggle
+            excludeCurrentDayFromSummary
           />
         </Panel>
 

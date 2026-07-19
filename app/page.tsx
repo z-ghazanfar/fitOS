@@ -376,6 +376,7 @@ export default async function DashboardPage({
             proteinGoal={proteinGoal ?? undefined}
             title="Daily intake density"
             defaultRangeDays={7}
+            excludeCurrentDayFromSummary
           />
         </Panel>
 

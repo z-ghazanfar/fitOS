@@ -297,7 +297,8 @@ export function NutritionDensityChart({
   excludeCurrentDayFromSummary?: boolean;
 }) {
   const [rangeDays, setRangeDays] = useState(defaultRangeDays);
-  const visiblePoints = useMemo(() => points.slice(-rangeDays), [points, rangeDays]);
+  const visiblePointCount = excludeCurrentDayFromSummary ? rangeDays + 1 : rangeDays;
+  const visiblePoints = useMemo(() => points.slice(-visiblePointCount), [points, visiblePointCount]);
   const summaryPoints = useMemo(
     () => (excludeCurrentDayFromSummary ? visiblePoints.slice(0, -1) : visiblePoints),
     [excludeCurrentDayFromSummary, visiblePoints],
@@ -364,7 +365,7 @@ export function NutritionDensityChart({
           <strong>
             {summary.loggedDays}/{summary.totalDays}
           </strong>
-          <small>{excludeCurrentDayFromSummary ? "Completed days; today excluded" : "Days in selected range"}</small>
+          <small>{excludeCurrentDayFromSummary ? "Completed days" : "Days in selected range"}</small>
         </div>
       </div>
       <div className="chart-stage polished-chart nutrition-density-chart" role="img" aria-label={title}>

@@ -78,6 +78,7 @@ export default async function DashboardPage({
   const params = await searchParams;
   const today = nutritionDateFromKey(nutritionDateKey(new Date()));
   const monthStart = addUtcDays(today, -29);
+  const nutritionWeekStart = addUtcDays(today, -7);
   const weekStart = addUtcDays(today, -6);
   const trainingStart = addUtcDays(today, -89);
   const wearableSource = primaryWearableSource(user.enabledModules);
@@ -139,8 +140,8 @@ export default async function DashboardPage({
     .reduce((sum, set) => sum + kgToLb(set.volumeKg ?? 0), 0);
   const recentWorkouts = workouts.slice(0, 4);
   const nutritionByDate = new Map(nutrition.map((day) => [yyyyMmDd(day.date), day]));
-  const nutritionPoints = Array.from({ length: 7 }, (_, index) => {
-    const date = addUtcDays(weekStart, index);
+  const nutritionPoints = Array.from({ length: 8 }, (_, index) => {
+    const date = addUtcDays(nutritionWeekStart, index);
     const record = nutritionByDate.get(yyyyMmDd(date));
     return {
       label: yyyyMmDd(date),

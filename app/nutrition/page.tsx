@@ -23,7 +23,7 @@ export default async function NutritionPage({
   const user = await requireOnboardedUser();
   const params = await searchParams;
   const today = nutritionDateFromKey(nutritionDateKey(new Date()));
-  const trendStart = addUtcDays(today, -89);
+  const trendStart = addUtcDays(today, -90);
   const latestWeight = await prisma.bodyWeightLog.findFirst({
     where: { userId: user.id, source: { not: "whoop_body_measurement" } },
     orderBy: { measuredAt: "desc" },
@@ -43,7 +43,7 @@ export default async function NutritionPage({
 
   const nutritionByDate = new Map(dailyNutrition.map((day) => [yyyyMmDd(day.date), day]));
   const todayNutrition = nutritionByDate.get(yyyyMmDd(today));
-  const chartPoints = Array.from({ length: 90 }, (_, index) => {
+  const chartPoints = Array.from({ length: 91 }, (_, index) => {
     const date = addUtcDays(trendStart, index);
     const record = nutritionByDate.get(yyyyMmDd(date));
     return {

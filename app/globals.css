@@ -4985,15 +4985,73 @@ code {
     height: 58px;
     margin: -18px -18px 20px;
     padding: 0 18px;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
     border-bottom: 1px solid var(--line);
     background: rgba(19, 19, 21, 0.9);
     backdrop-filter: blur(18px);
     font-family: "JetBrains Mono", ui-monospace, monospace;
     color: var(--muted);
     text-transform: uppercase;
+  }
+
+  .mobile-section-title {
+    justify-self: center;
+  }
+
+  .mobile-sync-control {
+    position: relative;
+    justify-self: end;
+  }
+
+  .mobile-sync-control .sync-status-wrap.compact {
+    display: block;
+  }
+
+  .mobile-sync-control .sync-status-wrap.compact .sync-status {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: rgba(180, 197, 255, 0.06);
+  }
+
+  .mobile-sync-control .sync-status-wrap.compact .sync-status:active {
+    background: rgba(180, 197, 255, 0.14);
+  }
+
+  .mobile-sync-control .sync-status-wrap.compact .sync-status.synced {
+    border-color: rgba(78, 222, 163, 0.45);
+  }
+
+  .mobile-sync-control .sync-status-wrap.compact .sync-status.synced .material-symbols-outlined {
+    color: var(--secondary);
+  }
+
+  .mobile-sync-control .sync-status-wrap.compact .sync-status.error {
+    border-color: rgba(255, 198, 192, 0.45);
+  }
+
+  .mobile-sync-control .sync-status-wrap.compact .sync-status.error .material-symbols-outlined {
+    color: #ffc6c0;
+  }
+
+  .mobile-sync-control .sync-status-message {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(280px, calc(100vw - 36px));
+    margin: 0;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 198, 192, 0.35);
+    border-radius: 6px;
+    background: rgba(27, 27, 30, 0.98);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    text-align: left;
+    text-transform: none;
   }
 
   .mobile-brand {

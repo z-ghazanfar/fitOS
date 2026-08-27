@@ -10,7 +10,7 @@ type SyncResponse = {
   error?: string;
 };
 
-export function SyncStatusButton() {
+export function SyncStatusButton({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [state, setState] = useState<SyncState>("idle");
   const [message, setMessage] = useState<string>("");
@@ -45,12 +45,19 @@ export function SyncStatusButton() {
           : "Sync Status";
 
   return (
-    <div className="sync-status-wrap">
-      <button className={`sync-status ${state}`} type="button" onClick={syncNow} disabled={state === "syncing"} title={message || undefined}>
+    <div className={`sync-status-wrap${compact ? " compact" : ""}`}>
+      <button
+        className={`sync-status ${state}`}
+        type="button"
+        onClick={syncNow}
+        disabled={state === "syncing"}
+        title={message || label}
+        aria-label={message ? `${label}: ${message}` : label}
+      >
         <span className="material-symbols-outlined" aria-hidden="true">
           sync
         </span>
-        <span>{label}</span>
+        {compact ? null : <span>{label}</span>}
       </button>
       {message ? (
         <p className="sync-status-message" role={state === "error" ? "alert" : "status"}>

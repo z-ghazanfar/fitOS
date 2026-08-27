@@ -56,7 +56,10 @@ export async function AppFrame({ active, children }: { active: string; children:
           <Link href="/" className="mobile-brand" aria-label="FitOS overview">
             <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
           </Link>
-          <span>{activeItem?.label ?? "Command"}</span>
+          <span className="mobile-section-title">{activeItem?.label ?? "Command"}</span>
+          <div className="mobile-sync-control">
+            <SyncStatusButton compact />
+          </div>
         </header>
         {children}
       </section>

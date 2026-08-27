@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { logout } from "@/app/actions";
+import { ConnectedSourcesAutoSync } from "@/app/components/connected-sources-auto-sync";
 import { SyncStatusButton } from "@/app/components/sync-status-button";
 import { getSessionUser } from "@/lib/auth/session";
 
@@ -28,6 +29,7 @@ export async function AppFrame({ active, children }: { active: string; children:
 
   return (
     <main className="app-shell">
+      <ConnectedSourcesAutoSync />
       <aside className="sidebar">
         <Link className="brand-lockup" href="/" aria-label="FitOS overview">
           <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
@@ -54,7 +56,7 @@ export async function AppFrame({ active, children }: { active: string; children:
       <section className="main-surface">
         <header className="mobile-topbar">
           <Link href="/" className="mobile-brand" aria-label="FitOS overview">
-            <img src="/brand/fitos-logo-final.svg" alt="FitOS" />
+            <img src="/brand/fitos-wordmark.svg" alt="FitOS" />
           </Link>
           <span className="mobile-section-title">{activeItem?.label ?? "Command"}</span>
           <div className="mobile-sync-control">
